@@ -14,7 +14,8 @@ import { useExams } from "@/lib/storage/exams";
 import { useResultsByInstitution } from "@/lib/storage/results";
 import { usePaymentsByInstitution } from "@/lib/storage/payments";
 import { useCurrentSession } from "@/lib/storage/sessions";
-import { Users, FileText, ClipboardList, Clock, CheckCircle, XCircle, DollarSign, Wallet, Activity, ArrowRight, FileDown } from "lucide-react";
+import { useClasses } from "@/lib/storage/classes";
+import { Users, FileText, ClipboardList, Clock, CheckCircle, XCircle, DollarSign, Wallet, Activity, ArrowRight, FileDown, GraduationCap } from "lucide-react";
 import Link from "next/link";
 import { useTheme } from "@/contexts/theme-context";
 import { useLang } from "@/contexts/language-context";
@@ -59,6 +60,75 @@ export default function InstitutionDashboardPage() {
   const { data: exams = [] } = useExams();
   const { data: results = [] } = useResultsByInstitution(inst?.id || '', currentSession?.id);
   const { data: payments = [] } = usePaymentsByInstitution(inst?.id || '', currentSession?.id);
+  const { data: allClasses = [] } = useClasses();
+
+  // Class-wise student breakdown (male, female, other, total)
+  const classStats = useMemo(() => {
+    const statsMap = new Map<string, { className: string; male: number; female: number; other: number; total: number }>();
+
+    // 1. Seed classes from allClasses so they appear in curriculum sequence
+    allClasses.forEach((c) => {
+      if (c.isActive !== false) {
+        statsMap.set(c.name, {
+          className: c.name,
+          male: 0,
+          female: 0,
+          other: 0,
+          total: 0,
+        });
+      }
+    });
+
+    // 2. Aggregate students of this institution
+    students.forEach((s) => {
+      const cName = (s.class || "").trim();
+      const key = cName || (isBn ? "শ্রেণিহীন" : "Unassigned");
+      if (!statsMap.has(key)) {
+        statsMap.set(key, {
+          className: key,
+          male: 0,
+          female: 0,
+          other: 0,
+          total: 0,
+        });
+      }
+      const entry = statsMap.get(key)!;
+      const g = (s.gender || "").trim().toUpperCase();
+      if (g === "MALE") {
+        entry.male++;
+      } else if (g === "FEMALE") {
+        entry.female++;
+      } else {
+        entry.other++;
+      }
+      entry.total++;
+    });
+
+    const orderMap = new Map<string, number>();
+    allClasses.forEach((c, idx) => orderMap.set(c.name, idx));
+
+    const list = Array.from(statsMap.values()).filter((c) => c.total > 0);
+    list.sort((a, b) => {
+      const ordA = orderMap.has(a.className) ? orderMap.get(a.className)! : 999;
+      const ordB = orderMap.has(b.className) ? orderMap.get(b.className)! : 999;
+      if (ordA !== ordB) return ordA - ordB;
+      return a.className.localeCompare(b.className);
+    });
+
+    return list;
+  }, [students, allClasses, isBn]);
+
+  const classTotals = useMemo(() => {
+    return classStats.reduce(
+      (acc, curr) => ({
+        male: acc.male + curr.male,
+        female: acc.female + curr.female,
+        other: acc.other + curr.other,
+        total: acc.total + curr.total,
+      }),
+      { male: 0, female: 0, other: 0, total: 0 }
+    );
+  }, [classStats]);
 
   // Latest registration per student (for Registration Number + status).
   const latestReg = useMemo(() => {
@@ -190,8 +260,9 @@ export default function InstitutionDashboardPage() {
         {/* Content Grid */}
         <FadeIn delay={seq.sections} duration={0.45} y={12}>
         <div className="grid grid-cols-12 gap-6">
-          {/* Available Exams */}
-          <div className="col-span-12 lg:col-span-8">
+          {/* Left: Available Exams & Registration Stats */}
+          <div className="col-span-12 lg:col-span-5 space-y-6">
+            {/* Available Exams */}
             <div className={`${card}`}>
               <div className={`px-5 py-4 border-b ${isDark ? "border-white/[0.06]" : "border-zinc-100"}`}>
                 <div className="flex items-center justify-between">
@@ -201,12 +272,17 @@ export default function InstitutionDashboardPage() {
                       {isBn ? 'উপলব্ধ পরীক্ষা' : 'Available Exams'}
                     </h3>
                   </div>
+                  {exams.length > 0 && (
+                    <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${isDark ? "bg-white/[0.06] text-zinc-400" : "bg-zinc-100 text-zinc-600"}`}>
+                      {exams.length}
+                    </span>
+                  )}
                 </div>
               </div>
               {exams.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-16">
-                  <div className={`h-14 w-14 rounded-md flex items-center justify-center mb-4 ${isDark ? 'bg-white/[0.08]' : 'bg-zinc-100'}`}>
-                    <FileText className={`h-7 w-7 ${iconColor}`} />
+                <div className="flex flex-col items-center justify-center py-12">
+                  <div className={`h-12 w-12 rounded-md flex items-center justify-center mb-3 ${isDark ? 'bg-white/[0.08]' : 'bg-zinc-100'}`}>
+                    <FileText className={`h-6 w-6 ${iconColor}`} />
                   </div>
                   <p className={`text-sm font-medium ${isDark ? "text-white" : "text-zinc-900"}`}>{isBn ? 'কোনো পরীক্ষা নেই' : 'No exams available'}</p>
                 </div>
@@ -218,13 +294,13 @@ export default function InstitutionDashboardPage() {
                       className={`flex items-center justify-between px-5 py-3 transition-colors anim-enter ${isDark ? "hover:bg-white/[0.02]" : "hover:bg-zinc-50/50"}`}
                       style={{ '--anim-delay': `${seq.rows + i * 0.04}s`, '--anim-dur': '0.4s', '--anim-y': '6px' } as React.CSSProperties}
                     >
-                      <div className="flex items-center gap-3">
-                        <div className={`h-9 w-9 rounded-md flex items-center justify-center text-[10px] font-bold shrink-0 ${isDark ? 'bg-white/[0.08] text-zinc-400' : 'bg-zinc-100 text-zinc-500'}`}>
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className={`h-8 w-8 rounded-md flex items-center justify-center text-[10px] font-bold shrink-0 ${isDark ? 'bg-white/[0.08] text-zinc-400' : 'bg-zinc-100 text-zinc-500'}`}>
                           {exam.name.charAt(0)}
                         </div>
-                        <div>
-                          <p className={`text-sm font-medium ${isDark ? "text-zinc-200" : "text-zinc-700"}`}>{exam.name}</p>
-                          <p className={`text-[11px] ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>{exam.code} · {exam.academicYear}</p>
+                        <div className="min-w-0">
+                          <p className={`text-sm font-medium truncate ${isDark ? "text-zinc-200" : "text-zinc-700"}`}>{exam.name}</p>
+                          <p className={`text-[11px] truncate ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>{exam.code} · {exam.academicYear}</p>
                         </div>
                       </div>
                       <Badge status={exam.status} />
@@ -233,31 +309,156 @@ export default function InstitutionDashboardPage() {
                 </div>
               )}
             </div>
-          </div>
 
-          {/* Registration Stats */}
-          <div className="col-span-12 lg:col-span-4">
-            <div className={`${card} h-full`}>
-              <div className={`px-5 py-4 border-b ${isDark ? "border-white/[0.06]" : "border-zinc-100"}`}>
-                <h3 className={`text-sm font-semibold ${isDark ? "text-white" : "text-zinc-900"}`}>
+            {/* Registration Stats */}
+            <div className={`${card}`}>
+              <div className={`px-5 py-3.5 border-b ${isDark ? "border-white/[0.06]" : "border-zinc-100"}`}>
+                <h3 className={`text-xs font-semibold ${isDark ? "text-white" : "text-zinc-900"}`}>
                   {isBn ? 'নিবন্ধন পরিসংখ্যান' : 'Registration Stats'}
                 </h3>
               </div>
-              <div className="p-5 space-y-4">
+              <div className="p-4 grid grid-cols-3 gap-2.5">
                 {[
-                  { label: isBn ? 'বিচারাধীন' : 'Pending', value: pendingStudents, icon: Clock },
-                  { label: isBn ? 'অনুমোদিত' : 'Approved', value: approvedStudents, icon: CheckCircle },
-                  { label: isBn ? 'প্রত্যাখ্যান' : 'Rejected', value: rejectedStudents, icon: XCircle },
+                  { label: isBn ? 'বিচারাধীন' : 'Pending', value: pendingStudents, icon: Clock, color: "text-amber-500" },
+                  { label: isBn ? 'অনুমোদিত' : 'Approved', value: approvedStudents, icon: CheckCircle, color: "text-emerald-500" },
+                  { label: isBn ? 'প্রত্যাখ্যান' : 'Rejected', value: rejectedStudents, icon: XCircle, color: "text-rose-500" },
                 ].map((item) => (
-                  <div key={item.label} className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <item.icon className={`h-4 w-4 ${isDark ? "text-zinc-500" : "text-zinc-400"}`} />
-                      <span className={`text-[11px] ${isDark ? "text-zinc-300" : "text-zinc-600"}`}>{item.label}</span>
-                    </div>
-                    <span className={`text-sm font-bold ${isDark ? "text-white" : "text-zinc-900"}`}>{item.value}</span>
+                  <div key={item.label} className={`rounded-md p-2.5 text-center transition-colors ${isDark ? "bg-white/[0.02] border border-white/[0.04]" : "bg-zinc-50 border border-zinc-100"}`}>
+                    <item.icon className={`h-3.5 w-3.5 mx-auto mb-1 ${item.color}`} />
+                    <p className={`text-sm font-bold ${isDark ? "text-white" : "text-zinc-900"}`}>{item.value}</p>
+                    <p className={`text-[10px] truncate ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>{item.label}</p>
                   </div>
                 ))}
               </div>
+            </div>
+          </div>
+
+          {/* Right: Class-wise Students & Gender Distribution Table */}
+          <div className="col-span-12 lg:col-span-7">
+            <div className={`${card} h-full flex flex-col`}>
+              <div className={`px-5 py-4 border-b flex flex-wrap items-center justify-between gap-2 ${isDark ? "border-white/[0.06]" : "border-zinc-100"}`}>
+                <div className="flex items-center gap-2">
+                  <GraduationCap className={`h-4 w-4 ${isDark ? "text-zinc-400" : "text-zinc-500"}`} />
+                  <h3 className={`text-sm font-semibold ${isDark ? "text-white" : "text-zinc-900"}`}>
+                    {isBn ? 'শ্রেণীভিত্তিক শিক্ষার্থী ও লিঙ্গ বণ্টন' : 'Class-wise Students & Gender'}
+                  </h3>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full ${isDark ? "bg-white/[0.06] text-zinc-300" : "bg-zinc-100 text-zinc-700"}`}>
+                    {classStats.length} {isBn ? 'শ্রেণি' : 'Classes'} · {students.length} {isBn ? 'শিক্ষার্থী' : 'Students'}
+                  </span>
+                </div>
+              </div>
+
+              {classStats.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-16 flex-1">
+                  <div className={`h-12 w-12 rounded-md flex items-center justify-center mb-3 ${isDark ? 'bg-white/[0.08]' : 'bg-zinc-100'}`}>
+                    <GraduationCap className={`h-6 w-6 ${iconColor}`} />
+                  </div>
+                  <p className={`text-sm font-medium ${isDark ? "text-white" : "text-zinc-900"}`}>
+                    {isBn ? 'কোনো শিক্ষার্থী পাওয়া যায়নি' : 'No students found'}
+                  </p>
+                  <p className={`text-xs mt-1 text-zinc-500 text-center max-w-xs`}>
+                    {isBn ? 'এই প্রতিষ্ঠানে শিক্ষার্থী যুক্ত হলে শ্রেণি ও লিঙ্গভিত্তিক পরিসংখ্যান দেখা যাবে।' : 'Class and gender breakdown will appear once students are enrolled.'}
+                  </p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto flex-1">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className={`border-b ${isDark ? "border-white/[0.06] bg-white/[0.02]" : "border-zinc-100 bg-zinc-50/70"}`}>
+                        <th className="py-2.5 px-4 font-semibold text-[11px] uppercase tracking-wider">{isBn ? 'শ্রেণি' : 'Class'}</th>
+                        <th className="py-2.5 px-3 font-semibold text-[11px] uppercase tracking-wider text-center text-blue-500">{isBn ? 'ছাত্র (M)' : 'Male'}</th>
+                        <th className="py-2.5 px-3 font-semibold text-[11px] uppercase tracking-wider text-center text-rose-500">{isBn ? 'ছাত্রী (F)' : 'Female'}</th>
+                        {classTotals.other > 0 && (
+                          <th className="py-2.5 px-3 font-semibold text-[11px] uppercase tracking-wider text-center text-zinc-400">{isBn ? 'অন্যান্য' : 'Other'}</th>
+                        )}
+                        <th className="py-2.5 px-3 font-semibold text-[11px] uppercase tracking-wider text-center">{isBn ? 'মোট' : 'Total'}</th>
+                        <th className="py-2.5 px-4 font-semibold text-[11px] uppercase tracking-wider text-right">{isBn ? 'অনুপাত (M/F)' : 'Ratio'}</th>
+                      </tr>
+                    </thead>
+                    <tbody className={`divide-y ${isDark ? "divide-white/[0.04]" : "divide-zinc-100"}`}>
+                      {classStats.map((c) => {
+                        const malePct = c.total > 0 ? Math.round((c.male / c.total) * 100) : 0;
+                        const femalePct = c.total > 0 ? 100 - malePct : 0;
+                        return (
+                          <tr key={c.className} className={`transition-colors ${isDark ? "hover:bg-white/[0.02]" : "hover:bg-zinc-50/50"}`}>
+                            <td className="py-2.5 px-4 font-medium text-zinc-800 dark:text-zinc-200">
+                              <span className="inline-flex items-center gap-1.5">
+                                <span className={`h-2 w-2 rounded-full ${c.total > 0 ? 'bg-brand-accent' : 'bg-zinc-300 dark:bg-zinc-600'}`} />
+                                {c.className}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3 text-center font-semibold text-blue-600 dark:text-blue-400">
+                              {c.male}
+                            </td>
+                            <td className="py-2.5 px-3 text-center font-semibold text-rose-600 dark:text-rose-400">
+                              {c.female}
+                            </td>
+                            {classTotals.other > 0 && (
+                              <td className="py-2.5 px-3 text-center text-zinc-500">
+                                {c.other}
+                              </td>
+                            )}
+                            <td className="py-2.5 px-3 text-center">
+                              <span className={`inline-block px-2 py-0.5 rounded text-[11px] font-bold ${
+                                c.total > 0 
+                                  ? (isDark ? "bg-white/[0.08] text-white" : "bg-zinc-100 text-zinc-800")
+                                  : "text-zinc-400"
+                              }`}>
+                                {c.total}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-4 text-right">
+                              {c.total > 0 ? (
+                                <div className="inline-flex items-center justify-end gap-1.5">
+                                  <div className="h-1.5 w-16 bg-zinc-200 dark:bg-white/[0.1] rounded-full overflow-hidden flex" title={`Male: ${malePct}%, Female: ${femalePct}%`}>
+                                    <div style={{ width: `${malePct}%` }} className="bg-blue-500 h-full" />
+                                    <div style={{ width: `${femalePct}%` }} className="bg-rose-500 h-full" />
+                                  </div>
+                                  <span className="text-[10px] text-zinc-400 font-mono w-10 text-right">{malePct}% M</span>
+                                </div>
+                              ) : (
+                                <span className="text-[10px] text-zinc-400">—</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                    <tfoot>
+                      <tr className={`border-t font-semibold ${isDark ? "border-white/[0.08] bg-white/[0.03]" : "border-zinc-200 bg-zinc-50"}`}>
+                        <td className="py-3 px-4 text-zinc-900 dark:text-white font-bold">
+                          {isBn ? 'সর্বমোট' : 'Total'}
+                        </td>
+                        <td className="py-3 px-3 text-center text-blue-600 dark:text-blue-400 font-bold">
+                          {classTotals.male}
+                        </td>
+                        <td className="py-3 px-3 text-center text-rose-600 dark:text-rose-400 font-bold">
+                          {classTotals.female}
+                        </td>
+                        {classTotals.other > 0 && (
+                          <td className="py-3 px-3 text-center text-zinc-500 font-bold">
+                            {classTotals.other}
+                          </td>
+                        )}
+                        <td className="py-3 px-3 text-center">
+                          <span className="inline-block px-2.5 py-0.5 rounded-full bg-brand-accent text-brand-accent-fg font-extrabold text-[11px]">
+                            {classTotals.total}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-right text-[11px] text-zinc-500">
+                          {classTotals.total > 0 ? (
+                            <span>
+                              {Math.round((classTotals.male / classTotals.total) * 100)}% {isBn ? 'ছাত্র' : 'M'} / {Math.round((classTotals.female / classTotals.total) * 100)}% {isBn ? 'ছাত্রী' : 'F'}
+                            </span>
+                          ) : '—'}
+                        </td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              )}
             </div>
           </div>
         </div>
