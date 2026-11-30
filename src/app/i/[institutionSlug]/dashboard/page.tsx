@@ -17,6 +17,7 @@ import { useCurrentSession } from "@/lib/storage/sessions";
 import { useClasses } from "@/lib/storage/classes";
 import { Users, FileText, ClipboardList, Clock, CheckCircle, XCircle, DollarSign, Wallet, Activity, ArrowRight, FileDown, GraduationCap, BarChart3 } from "lucide-react";
 import Link from "next/link";
+import { cn } from "@/lib/utils/helpers";
 import { useTheme } from "@/contexts/theme-context";
 import { useLang } from "@/contexts/language-context";
 import { LoadingBar } from "@/components/ui/loading-bar";
@@ -35,6 +36,7 @@ export default function InstitutionDashboardPage() {
   const { theme } = useTheme();
   const { lang: language, t } = useLang();
   const [showPdfModal, setShowPdfModal] = useState(false);
+  const [selectedClass, setSelectedClass] = useState<string | null>(null);
 
   useEffect(() => { setMounted(true); }, []);
 
@@ -375,113 +377,117 @@ export default function InstitutionDashboardPage() {
                 </div>
               ) : (
                 <div className="overflow-x-auto flex-1 max-h-[440px] overflow-y-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className={`sticky top-0 z-10 ${isDark ? "bg-[#141416] border-b border-white/[0.06]" : "bg-zinc-50 border-b border-zinc-200"}`}>
-                      <tr>
-                        <th className="py-2.5 px-4 font-semibold text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                  <Table className="w-full text-left">
+                    <TableHeader className={`sticky top-0 z-10 ${isDark ? "bg-[#141416]/95 backdrop-blur-sm" : "bg-zinc-50/95 backdrop-blur-sm"}`}>
+                      <TableRow className={isDark ? "border-white/[0.06] hover:bg-transparent" : "border-zinc-200 hover:bg-transparent"}>
+                        <TableHead className="py-3 px-4 font-semibold text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                           {isBn ? 'শ্রেণি' : 'Class'}
-                        </th>
-                        <th className="py-2.5 px-3 font-semibold text-[11px] uppercase tracking-wider text-center text-sky-600 dark:text-sky-400">
+                        </TableHead>
+                        <TableHead className="py-3 px-3 font-semibold text-[11px] uppercase tracking-wider text-center text-zinc-500 dark:text-zinc-400">
                           {isBn ? 'ছাত্র (M)' : 'Male'}
-                        </th>
-                        <th className="py-2.5 px-3 font-semibold text-[11px] uppercase tracking-wider text-center text-pink-600 dark:text-pink-400">
+                        </TableHead>
+                        <TableHead className="py-3 px-3 font-semibold text-[11px] uppercase tracking-wider text-center text-zinc-500 dark:text-zinc-400">
                           {isBn ? 'ছাত্রী (F)' : 'Female'}
-                        </th>
+                        </TableHead>
                         {classTotals.other > 0 && (
-                          <th className="py-2.5 px-3 font-semibold text-[11px] uppercase tracking-wider text-center text-zinc-400">
+                          <TableHead className="py-3 px-3 font-semibold text-[11px] uppercase tracking-wider text-center text-zinc-500 dark:text-zinc-400">
                             {isBn ? 'অন্যান্য' : 'Other'}
-                          </th>
+                          </TableHead>
                         )}
-                        <th className="py-2.5 px-3 font-semibold text-[11px] uppercase tracking-wider text-center text-zinc-700 dark:text-zinc-300">
+                        <TableHead className="py-3 px-3 font-semibold text-[11px] uppercase tracking-wider text-center text-zinc-500 dark:text-zinc-400">
                           {isBn ? 'মোট' : 'Total'}
-                        </th>
-                        <th className="py-2.5 px-4 font-semibold text-[11px] uppercase tracking-wider text-right text-zinc-500 dark:text-zinc-400">
+                        </TableHead>
+                        <TableHead className="py-3 px-4 font-semibold text-[11px] uppercase tracking-wider text-right text-zinc-500 dark:text-zinc-400">
                           {isBn ? 'বণ্টন (অনুপাত)' : 'Ratio (M/F)'}
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className={`divide-y ${isDark ? "divide-white/[0.04]" : "divide-zinc-100"}`}>
+                        </TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
                       {classStats.map((c, idx) => {
                         const malePct = c.total > 0 ? Math.round((c.male / c.total) * 100) : 0;
                         const femalePct = c.total > 0 ? 100 - malePct : 0;
+                        const isSelected = selectedClass === c.className;
                         return (
-                          <tr
+                          <TableRow
                             key={c.className}
-                            className={`transition-colors duration-150 ${isDark ? "hover:bg-white/[0.02] even:bg-white/[0.01]" : "hover:bg-zinc-50/80 even:bg-zinc-50/30"}`}
+                            onClick={() => setSelectedClass(prev => prev === c.className ? null : c.className)}
+                            className={cn(
+                              "cursor-pointer transition-colors duration-150 border-b",
+                              isDark ? "border-white/[0.04]" : "border-zinc-100",
+                              isSelected
+                                ? "bg-brand-accent-soft border-l-[3px] border-l-[color:var(--brand-accent)]"
+                                : isDark ? "hover:bg-white/[0.02] even:bg-white/[0.01]" : "hover:bg-zinc-50/80 even:bg-zinc-50/30"
+                            )}
                           >
-                            <td className="py-2.5 px-4 font-medium text-zinc-800 dark:text-zinc-200">
-                              <div className="inline-flex items-center gap-2">
-                                <span className={`inline-flex items-center justify-center h-5 w-5 rounded text-[10px] font-bold shrink-0 ${
-                                  c.total > 0
-                                    ? "bg-brand-accent-soft text-brand-accent border border-brand-accent/20"
-                                    : (isDark ? "bg-white/[0.04] text-zinc-500" : "bg-zinc-100 text-zinc-400")
-                                }`}>
+                            <TableCell className="py-3 px-4 font-medium text-zinc-800 dark:text-zinc-200">
+                              <div className="inline-flex items-center gap-2.5">
+                                <span className={cn(
+                                  "h-6 w-6 rounded flex items-center justify-center text-xs font-bold shrink-0 transition-colors",
+                                  isSelected
+                                    ? "bg-brand-accent text-brand-accent-fg"
+                                    : "bg-brand-accent-soft text-brand-accent"
+                                )}>
                                   {idx + 1}
                                 </span>
                                 <span className="font-semibold text-xs text-zinc-900 dark:text-zinc-100">
                                   {c.className}
                                 </span>
                               </div>
-                            </td>
-                            <td className="py-2.5 px-3 text-center">
-                              <span className={`inline-flex items-center justify-center min-w-[32px] px-2 py-0.5 rounded-full text-xs font-semibold ${
-                                c.male > 0
-                                  ? "bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20"
-                                  : "text-zinc-400 dark:text-zinc-600"
-                              }`}>
+                            </TableCell>
+                            <TableCell className="py-3 px-3 text-center">
+                              <span className={cn(
+                                "inline-flex items-center justify-center min-w-[28px] px-2 py-0.5 rounded text-xs font-semibold tabular-nums",
+                                c.male > 0 ? "text-zinc-900 dark:text-zinc-100" : "text-zinc-400 dark:text-zinc-600"
+                              )}>
                                 {c.male}
                               </span>
-                            </td>
-                            <td className="py-2.5 px-3 text-center">
-                              <span className={`inline-flex items-center justify-center min-w-[32px] px-2 py-0.5 rounded-full text-xs font-semibold ${
-                                c.female > 0
-                                  ? "bg-pink-500/10 text-pink-600 dark:text-pink-400 border border-pink-500/20"
-                                  : "text-zinc-400 dark:text-zinc-600"
-                              }`}>
+                            </TableCell>
+                            <TableCell className="py-3 px-3 text-center">
+                              <span className={cn(
+                                "inline-flex items-center justify-center min-w-[28px] px-2 py-0.5 rounded text-xs font-semibold tabular-nums",
+                                c.female > 0 ? "text-zinc-900 dark:text-zinc-100" : "text-zinc-400 dark:text-zinc-600"
+                              )}>
                                 {c.female}
                               </span>
-                            </td>
+                            </TableCell>
                             {classTotals.other > 0 && (
-                              <td className="py-2.5 px-3 text-center text-zinc-500">
+                              <TableCell className="py-3 px-3 text-center text-zinc-500 text-xs tabular-nums">
                                 {c.other}
-                              </td>
+                              </TableCell>
                             )}
-                            <td className="py-2.5 px-3 text-center">
-                              <span className={`inline-flex items-center justify-center min-w-[36px] px-2.5 py-0.5 rounded-md text-xs font-bold ${
-                                c.total > 0 
-                                  ? (isDark ? "bg-white/[0.08] text-white border border-white/[0.08]" : "bg-zinc-100 text-zinc-900 border border-zinc-200/80")
-                                  : "text-zinc-400 dark:text-zinc-600"
-                              }`}>
+                            <TableCell className="py-3 px-3 text-center">
+                              <span className="inline-flex items-center justify-center min-w-[32px] px-2.5 py-0.5 rounded-full text-xs font-bold bg-brand-accent text-brand-accent-fg shadow-xs">
                                 {c.total}
                               </span>
-                            </td>
-                            <td className="py-2.5 px-4 text-right">
+                            </TableCell>
+                            <TableCell className="py-3 px-4 text-right">
                               {c.total > 0 ? (
                                 <div className="inline-flex items-center justify-end gap-2">
                                   <div
                                     className="w-16 h-1.5 bg-zinc-200 dark:bg-white/[0.08] rounded-full overflow-hidden flex"
                                     title={`Male: ${c.male} (${malePct}%), Female: ${c.female} (${femalePct}%)`}
                                   >
-                                    <div style={{ width: `${malePct}%` }} className="bg-sky-500 h-full" />
-                                    <div style={{ width: `${femalePct}%` }} className="bg-pink-500 h-full" />
+                                    <div style={{ width: `${malePct}%` }} className="bg-brand-accent h-full transition-all duration-300" />
+                                    <div style={{ width: `${femalePct}%` }} className="bg-brand-accent/30 h-full transition-all duration-300" />
                                   </div>
-                                  <span className="text-[10px] text-zinc-400 font-mono w-16 text-right tabular-nums">
+                                  <span className="text-[10px] text-zinc-500 dark:text-zinc-400 font-mono w-16 text-right tabular-nums">
                                     {malePct}% / {femalePct}%
                                   </span>
                                 </div>
                               ) : (
                                 <span className="text-[10px] text-zinc-400">—</span>
                               )}
-                            </td>
-                          </tr>
+                            </TableCell>
+                          </TableRow>
                         );
                       })}
-                    </tbody>
-                    <tfoot className={`sticky bottom-0 z-10 border-t-2 font-semibold ${
+                    </TableBody>
+                    <tfoot className={cn(
+                      "sticky bottom-0 z-10 border-t-2 font-semibold",
                       isDark
-                        ? "bg-[#141416] border-white/[0.08] shadow-[0_-2px_8px_rgba(0,0,0,0.3)]"
-                        : "bg-zinc-50 border-zinc-200 shadow-[0_-2px_6px_rgba(0,0,0,0.03)]"
-                    }`}>
+                        ? "bg-[#141416]/95 backdrop-blur-sm border-white/[0.08] shadow-[0_-2px_8px_rgba(0,0,0,0.3)]"
+                        : "bg-zinc-50/95 backdrop-blur-sm border-zinc-200 shadow-[0_-2px_6px_rgba(0,0,0,0.03)]"
+                    )}>
                       <tr>
                         <td className="py-3 px-4 text-zinc-900 dark:text-white font-bold text-xs">
                           <span className="inline-flex items-center gap-1.5">
@@ -489,18 +495,14 @@ export default function InstitutionDashboardPage() {
                             {isBn ? 'সর্বমোট' : 'Total'}
                           </span>
                         </td>
-                        <td className="py-3 px-3 text-center">
-                          <span className="inline-flex items-center justify-center min-w-[32px] px-2.5 py-0.5 rounded-full text-xs font-bold bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30">
-                            {classTotals.male}
-                          </span>
+                        <td className="py-3 px-3 text-center font-bold text-xs text-zinc-900 dark:text-white tabular-nums">
+                          {classTotals.male}
                         </td>
-                        <td className="py-3 px-3 text-center">
-                          <span className="inline-flex items-center justify-center min-w-[32px] px-2.5 py-0.5 rounded-full text-xs font-bold bg-pink-500/15 text-pink-700 dark:text-pink-300 border border-pink-500/30">
-                            {classTotals.female}
-                          </span>
+                        <td className="py-3 px-3 text-center font-bold text-xs text-zinc-900 dark:text-white tabular-nums">
+                          {classTotals.female}
                         </td>
                         {classTotals.other > 0 && (
-                          <td className="py-3 px-3 text-center text-zinc-500 font-bold">
+                          <td className="py-3 px-3 text-center text-zinc-500 font-bold text-xs tabular-nums">
                             {classTotals.other}
                           </td>
                         )}
@@ -511,12 +513,12 @@ export default function InstitutionDashboardPage() {
                         </td>
                         <td className="py-3 px-4 text-right text-[11px] font-medium">
                           {classTotals.total > 0 ? (
-                            <div className="inline-flex items-center justify-end gap-1.5 text-[10px]">
-                              <span className="text-sky-600 dark:text-sky-400 font-bold">
+                            <div className="inline-flex items-center justify-end gap-1.5 text-[10px] text-zinc-600 dark:text-zinc-300">
+                              <span className="font-bold">
                                 {Math.round((classTotals.male / classTotals.total) * 100)}% {isBn ? 'ছাত্র' : 'M'}
                               </span>
                               <span className="text-zinc-300 dark:text-zinc-600">·</span>
-                              <span className="text-pink-600 dark:text-pink-400 font-bold">
+                              <span className="font-bold">
                                 {Math.round((classTotals.female / classTotals.total) * 100)}% {isBn ? 'ছাত্রী' : 'F'}
                               </span>
                             </div>
@@ -524,7 +526,7 @@ export default function InstitutionDashboardPage() {
                         </td>
                       </tr>
                     </tfoot>
-                  </table>
+                  </Table>
                 </div>
               )}
             </div>
@@ -575,7 +577,13 @@ export default function InstitutionDashboardPage() {
                 {students.slice(0, 5).map((s, i) => (
                   <TableRow
                     key={s.id}
-                    className={`${isDark ? 'border-white/[0.04]' : 'border-zinc-100'} ${selection.isSelected(s.id) ? ('bg-brand-accent-soft') : ''} anim-enter`}
+                    className={cn(
+                      isDark ? 'border-white/[0.04]' : 'border-zinc-100',
+                      selection.isSelected(s.id)
+                        ? 'bg-brand-accent-soft border-l-[3px] border-l-[color:var(--brand-accent)]'
+                        : isDark ? 'hover:bg-white/[0.02]' : 'hover:bg-zinc-50/50',
+                      'anim-enter'
+                    )}
                     style={{ '--anim-delay': `${seq.tableRows + i * 0.04}s`, '--anim-dur': '0.4s', '--anim-y': '6px' } as React.CSSProperties}
                   >
                     <TableCell className="w-10">

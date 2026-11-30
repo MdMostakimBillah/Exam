@@ -820,7 +820,13 @@ kbd.kbd-chip {
 }
 
 ::selection {
-  background-color: rgba(255, 255, 255, 0.15);
+  background-color: var(--brand-accent);
+  color: var(--brand-accent-fg);
+}
+
+::-moz-selection {
+  background-color: var(--brand-accent);
+  color: var(--brand-accent-fg);
 }
 
 input, textarea, select {
