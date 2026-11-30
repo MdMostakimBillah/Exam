@@ -184,7 +184,7 @@ export function SeatPlanModal({
       const seatPlanList: SeatPlanStudent[] = eligibleStudents.map((s) => {
         const reg = firstReg.get(s.id);
         const nameBn = [s.firstNameBn, s.lastNameBn].filter(Boolean).join(" ");
-        const nameEn = [s.firstName, s.lastName].filter(Boolean).join(" ");
+        const nameEn = [s.firstName, s.lastName].filter(Boolean).join(" ").toUpperCase();
         const resolvedName = isBn ? (nameBn || nameEn) : (nameEn || nameBn);
 
         return {
@@ -192,7 +192,7 @@ export function SeatPlanModal({
           roll: s.examRoll || "",
           regNumber: reg?.registrationNumber || "-",
           name: resolvedName,
-          institution: institutionMap.get(s.institutionId) || "Madrasah",
+          institution: (institutionMap.get(s.institutionId) || "Madrasah").toUpperCase(),
           photo: photoMap[s.id] || s.photo,
           gender: s.gender,
           className: s.class || className,
@@ -488,10 +488,10 @@ export function SeatPlanModal({
                 {previewCards.map((s) => {
                   const reg = firstReg.get(s.id);
                   const nameBn = [s.firstNameBn, s.lastNameBn].filter(Boolean).join(" ");
-                  const nameEn = [s.firstName, s.lastName].filter(Boolean).join(" ");
+                  const nameEn = [s.firstName, s.lastName].filter(Boolean).join(" ").toUpperCase();
                   const resolvedName = (isBn ? (nameBn || nameEn) : (nameEn || nameBn)) || "—";
                   const photoSrc = photoMap[s.id] || s.photo;
-                  const instLabel = institutionMap.get(s.institutionId) || "Madrasah";
+                  const instLabel = (institutionMap.get(s.institutionId) || "Madrasah").toUpperCase();
 
                   return (
                     <div

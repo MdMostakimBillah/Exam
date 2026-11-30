@@ -8,8 +8,8 @@ const INSTITUTION_COLUMNS = 'id,name,name_en,code,slug,email,phone,address,city,
 function mapInstitution(data: any): Institution {
   return {
     id: data.id,
-    name: data.name,
-    nameEn: data.name_en ?? '',
+    name: data.name ? String(data.name).toUpperCase() : data.name,
+    nameEn: data.name_en ? String(data.name_en).toUpperCase() : '',
     code: data.code,
     slug: data.slug,
     email: data.email,

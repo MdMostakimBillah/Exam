@@ -154,11 +154,11 @@ export default function InstitutionStudentsPage() {
     .filter(({ s }) => selection.isSelected(s.id))
     .map(({ s, sn }) => ({
       sn: String(sn),
-      name: `${s.firstName} ${s.lastName}`,
+      name: `${s.firstName} ${s.lastName}`.trim().toUpperCase(),
       regNumber: latestReg.get(s.id)?.registrationNumber || '-',
       photo: photoMap[s.id] || s.photo || '',
-      father: s.fatherName || '-',
-      mother: s.motherName || '-',
+      father: s.fatherName ? s.fatherName.toUpperCase() : '-',
+      mother: s.motherName ? s.motherName.toUpperCase() : '-',
       phone: s.phone || '-',
       address: s.address || '-',
       dob: s.dateOfBirth || '-',
@@ -188,10 +188,10 @@ export default function InstitutionStudentsPage() {
     if (filtered.length === 0) return;
     const rows = filtered.map((s, i) => ({
       sn: i + 1,
-      name: `${s.firstName} ${s.lastName}`.trim(),
+      name: `${s.firstName} ${s.lastName}`.trim().toUpperCase(),
       regNumber: getRegNumber(s.id),
-      father: s.fatherName || '-',
-      mother: s.motherName || '-',
+      father: s.fatherName ? s.fatherName.toUpperCase() : '-',
+      mother: s.motherName ? s.motherName.toUpperCase() : '-',
       phone: s.phone || '-',
       address: s.address || '-',
       dob: s.dateOfBirth || '-',

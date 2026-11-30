@@ -39,8 +39,8 @@ function mapStudent(data: any): Student {
     id: data.id,
     institutionId: data.institution_id,
     sessionId: data.session_id,
-    firstName: data.first_name,
-    lastName: data.last_name,
+    firstName: data.first_name ? String(data.first_name).toUpperCase() : data.first_name,
+    lastName: data.last_name ? String(data.last_name).toUpperCase() : data.last_name,
     firstNameBn: data.first_name_bn,
     lastNameBn: data.last_name_bn,
     studentId: data.student_id,
@@ -49,8 +49,8 @@ function mapStudent(data: any): Student {
     roll: data.roll,
     dateOfBirth: data.date_of_birth,
     gender: data.gender,
-    fatherName: data.father_name,
-    motherName: data.mother_name,
+    fatherName: data.father_name ? String(data.father_name).toUpperCase() : data.father_name,
+    motherName: data.mother_name ? String(data.mother_name).toUpperCase() : data.mother_name,
     phone: data.phone,
     address: data.address,
     photo: data.photo_url,
@@ -189,8 +189,8 @@ export async function createStudent(data: Omit<Student, 'id' | 'createdAt' | 'up
     .insert({
       institution_id: data.institutionId,
       session_id: data.sessionId,
-      first_name: data.firstName,
-      last_name: data.lastName,
+      first_name: data.firstName ? String(data.firstName).trim().toUpperCase() : data.firstName,
+      last_name: data.lastName ? String(data.lastName).trim().toUpperCase() : data.lastName,
       first_name_bn: data.firstNameBn,
       last_name_bn: data.lastNameBn,
       student_id: data.studentId,
@@ -199,8 +199,8 @@ export async function createStudent(data: Omit<Student, 'id' | 'createdAt' | 'up
       roll: data.roll,
       date_of_birth: data.dateOfBirth,
       gender: data.gender,
-      father_name: data.fatherName,
-      mother_name: data.motherName,
+      father_name: data.fatherName ? String(data.fatherName).trim().toUpperCase() : data.fatherName,
+      mother_name: data.motherName ? String(data.motherName).trim().toUpperCase() : data.motherName,
       phone: data.phone,
       address: data.address,
       photo_url: data.photo,
@@ -217,8 +217,8 @@ export async function updateStudent(id: string, data: Partial<Student>): Promise
   const u: any = { updated_at: new Date().toISOString() };
   if (data.institutionId !== undefined) u.institution_id = data.institutionId;
   if (data.sessionId !== undefined) u.session_id = data.sessionId;
-  if (data.firstName !== undefined) u.first_name = data.firstName;
-  if (data.lastName !== undefined) u.last_name = data.lastName;
+  if (data.firstName !== undefined) u.first_name = data.firstName ? String(data.firstName).trim().toUpperCase() : data.firstName;
+  if (data.lastName !== undefined) u.last_name = data.lastName ? String(data.lastName).trim().toUpperCase() : data.lastName;
   if (data.firstNameBn !== undefined) u.first_name_bn = data.firstNameBn;
   if (data.lastNameBn !== undefined) u.last_name_bn = data.lastNameBn;
   if (data.studentId !== undefined) u.student_id = data.studentId;
@@ -227,8 +227,8 @@ export async function updateStudent(id: string, data: Partial<Student>): Promise
   if (data.roll !== undefined) u.roll = data.roll;
   if (data.dateOfBirth !== undefined) u.date_of_birth = data.dateOfBirth;
   if (data.gender !== undefined) u.gender = data.gender;
-  if (data.fatherName !== undefined) u.father_name = data.fatherName;
-  if (data.motherName !== undefined) u.mother_name = data.motherName;
+  if (data.fatherName !== undefined) u.father_name = data.fatherName ? String(data.fatherName).trim().toUpperCase() : data.fatherName;
+  if (data.motherName !== undefined) u.mother_name = data.motherName ? String(data.motherName).trim().toUpperCase() : data.motherName;
   if (data.phone !== undefined) u.phone = data.phone;
   if (data.address !== undefined) u.address = data.address;
   if (data.photo !== undefined) u.photo_url = data.photo;

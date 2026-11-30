@@ -258,7 +258,7 @@ export function AdmitCardsPage({ mode = "super", institutionId }: AdmitCardsPage
       lang,
       // Card always shows the institution's ENGLISH name — falls back to the
       // stored primary name when name_en is empty.
-      institutionName: inst?.nameEn || card.institutionName,
+      institutionName: (inst?.nameEn || card.institutionName || "").toUpperCase(),
       institutionCode: inst?.code || "",
       institutionLogo: inst?.logo,
       principalSignature: inst?.principalSignature || "",
@@ -268,11 +268,11 @@ export function AdmitCardsPage({ mode = "super", institutionId }: AdmitCardsPage
       academicYear: cardExam?.academicYear,
       sessionName: currentSession?.name || "",
       studentName: student
-        ? `${student.firstName} ${student.lastName}`
-        : card.studentName,
+        ? `${student.firstName} ${student.lastName}`.trim().toUpperCase()
+        : (card.studentName || "").toUpperCase(),
       photo: student?.photo,
-      fatherName: student?.fatherName || "—",
-      motherName: student?.motherName || "—",
+      fatherName: student?.fatherName ? student.fatherName.toUpperCase() : "—",
+      motherName: student?.motherName ? student.motherName.toUpperCase() : "—",
       dob: student?.dateOfBirth || "",
       className: card.className,
       section: student?.section || "—",

@@ -301,7 +301,7 @@ export default function InstitutionRegistrationsPage() {
       const newStudent = await createStudentMutation.mutateAsync({
         sessionId: currentSession?.id || '',
         institutionId: inst!.id,
-        firstName: capitalizeWords(studentForm.englishName.trim()),
+        firstName: studentForm.englishName.trim().toUpperCase(),
         lastName: "",
         firstNameBn: studentForm.banglaName.trim() || undefined,
         lastNameBn: undefined,
@@ -311,8 +311,8 @@ export default function InstitutionRegistrationsPage() {
         roll: studentForm.roll.trim(),
         dateOfBirth: studentForm.dateOfBirth,
         gender: studentForm.gender,
-        fatherName: capitalizeWords(studentForm.fatherName.trim()),
-        motherName: capitalizeWords(studentForm.motherName.trim()),
+        fatherName: studentForm.fatherName.trim().toUpperCase(),
+        motherName: studentForm.motherName.trim().toUpperCase(),
         phone: studentForm.phone.trim(),
         address: capitalizeWords(studentForm.address.trim()),
         photo: studentForm.photo || undefined,
@@ -407,14 +407,14 @@ export default function InstitutionRegistrationsPage() {
         await updateStudentMutation.mutateAsync({
           id: student.id,
           data: {
-            firstName: capitalizeWords(editStudentForm.englishName.trim()),
+            firstName: editStudentForm.englishName.trim().toUpperCase(),
             firstNameBn: editStudentForm.banglaName.trim() || undefined,
             class: editStudentForm.class,
             roll: editStudentForm.roll.trim(),
             dateOfBirth: editStudentForm.dateOfBirth,
             gender: editStudentForm.gender,
-            fatherName: capitalizeWords(editStudentForm.fatherName.trim()),
-            motherName: capitalizeWords(editStudentForm.motherName.trim()),
+            fatherName: editStudentForm.fatherName.trim().toUpperCase(),
+            motherName: editStudentForm.motherName.trim().toUpperCase(),
             phone: editStudentForm.phone.trim(),
             address: capitalizeWords(editStudentForm.address.trim()),
             ...(editPhotoDirty ? { photo: editStudentForm.photo || "" } : {}),
@@ -684,7 +684,7 @@ export default function InstitutionRegistrationsPage() {
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className={`block text-[11px] mb-1.5 font-medium ${labelCls}`}>{isBn ? 'ইংরেজি নাম *' : 'English Name *'}</label>
-                <Input placeholder={isBn ? 'ইংরেজি নাম' : 'English name'} value={studentForm.englishName} onChange={(e) => setStudentForm({ ...studentForm, englishName: capitalizeWords(e.target.value) })} className={inputCls} />
+                <Input placeholder={isBn ? 'ইংরেজি নাম' : 'English name'} value={studentForm.englishName} onChange={(e) => setStudentForm({ ...studentForm, englishName: e.target.value.toUpperCase() })} className={inputCls} />
               </div>
               <div>
                 <label className={`block text-[11px] mb-1.5 font-medium ${labelCls}`}>{isBn ? 'বাংলা নাম' : 'Bangla Name'}</label>
@@ -730,11 +730,11 @@ export default function InstitutionRegistrationsPage() {
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className={`block text-[11px] mb-1.5 font-medium ${labelCls}`}>{isBn ? 'পিতার নাম *' : "Father's Name *"}</label>
-                <Input placeholder={isBn ? 'পিতার নাম' : "Father's name"} value={studentForm.fatherName} onChange={(e) => setStudentForm({ ...studentForm, fatherName: capitalizeWords(e.target.value) })} className={inputCls} />
+                <Input placeholder={isBn ? 'পিতার নাম' : "Father's name"} value={studentForm.fatherName} onChange={(e) => setStudentForm({ ...studentForm, fatherName: e.target.value.toUpperCase() })} className={inputCls} />
               </div>
               <div>
                 <label className={`block text-[11px] mb-1.5 font-medium ${labelCls}`}>{isBn ? 'মাতার নাম' : "Mother's Name"}</label>
-                <Input placeholder={isBn ? 'মাতার নাম' : "Mother's name"} value={studentForm.motherName} onChange={(e) => setStudentForm({ ...studentForm, motherName: capitalizeWords(e.target.value) })} className={inputCls} />
+                <Input placeholder={isBn ? 'মাতার নাম' : "Mother's name"} value={studentForm.motherName} onChange={(e) => setStudentForm({ ...studentForm, motherName: e.target.value.toUpperCase() })} className={inputCls} />
               </div>
             </div>
             <div>
@@ -999,7 +999,7 @@ export default function InstitutionRegistrationsPage() {
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label className={`block text-[11px] mb-1.5 font-medium ${labelCls}`}>{isBn ? 'ইংরেজি নাম *' : 'English Name *'}</label>
-                    <Input placeholder={isBn ? 'ইংরেজি নাম' : 'English name'} value={editStudentForm.englishName} onChange={(e) => setEditStudentForm({ ...editStudentForm, englishName: capitalizeWords(e.target.value) })} className={inputCls} />
+                    <Input placeholder={isBn ? 'ইংরেজি নাম' : 'English name'} value={editStudentForm.englishName} onChange={(e) => setEditStudentForm({ ...editStudentForm, englishName: e.target.value.toUpperCase() })} className={inputCls} />
                   </div>
                   <div>
                     <label className={`block text-[11px] mb-1.5 font-medium ${labelCls}`}>{isBn ? 'বাংলা নাম' : 'Bangla Name'}</label>
@@ -1045,11 +1045,11 @@ export default function InstitutionRegistrationsPage() {
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label className={`block text-[11px] mb-1.5 font-medium ${labelCls}`}>{isBn ? 'পিতার নাম *' : "Father's Name *"}</label>
-                    <Input placeholder={isBn ? 'পিতার নাম' : "Father's name"} value={editStudentForm.fatherName} onChange={(e) => setEditStudentForm({ ...editStudentForm, fatherName: capitalizeWords(e.target.value) })} className={inputCls} />
+                    <Input placeholder={isBn ? 'পিতার নাম' : "Father's name"} value={editStudentForm.fatherName} onChange={(e) => setEditStudentForm({ ...editStudentForm, fatherName: e.target.value.toUpperCase() })} className={inputCls} />
                   </div>
                   <div>
                     <label className={`block text-[11px] mb-1.5 font-medium ${labelCls}`}>{isBn ? 'মাতার নাম' : "Mother's Name"}</label>
-                    <Input placeholder={isBn ? 'মাতার নাম' : "Mother's name"} value={editStudentForm.motherName} onChange={(e) => setEditStudentForm({ ...editStudentForm, motherName: capitalizeWords(e.target.value) })} className={inputCls} />
+                    <Input placeholder={isBn ? 'মাতার নাম' : "Mother's name"} value={editStudentForm.motherName} onChange={(e) => setEditStudentForm({ ...editStudentForm, motherName: e.target.value.toUpperCase() })} className={inputCls} />
                   </div>
                 </div>
                 <div className="mt-4">

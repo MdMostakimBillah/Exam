@@ -170,8 +170,8 @@ export default function RegisterPage() {
       }
 
       const result = await registerInstitution({
-        name: form.nameBangla || form.nameEnglish,
-        nameEnglish: form.nameEnglish,
+        name: (form.nameBangla || form.nameEnglish).trim().toUpperCase(),
+        nameEnglish: form.nameEnglish.trim().toUpperCase(),
         code: `INST-${Date.now().toString(36).toUpperCase().slice(-6)}`,
         slug,
         email,
@@ -370,7 +370,7 @@ export default function RegisterPage() {
                           <Input
                             value={form.nameEnglish}
                             onChange={(e) =>
-                              update("nameEnglish", e.target.value)
+                              update("nameEnglish", e.target.value.toUpperCase())
                             }
                             placeholder="Institution Name"
                             className={inputBg}

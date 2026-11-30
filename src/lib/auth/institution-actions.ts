@@ -177,7 +177,7 @@ export async function createInstitutionWithAccountServer(data: {
     const caller = await requireSuperAdmin();
     if (!caller.ok) return { success: false, error: caller.error };
 
-    const name = String(data.name || "").trim();
+    const name = String(data.name || "").trim().toUpperCase();
     const code = String(data.code || "").trim();
     const email = String(data.email || "").trim();
     if (!name) return { success: false, error: "Institution name is required" };

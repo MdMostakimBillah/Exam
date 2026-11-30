@@ -379,12 +379,12 @@ export async function submitStudentApplication(
   /* ---- validate ---- */
   const institutionId = String(input?.institutionId ?? "").trim();
   const classId = String(input?.classId ?? "").trim();
-  const englishName = capitalizeWords(String(input?.englishName ?? "").trim().replace(/\s+/g, " "));
+  const englishName = String(input?.englishName ?? "").trim().replace(/\s+/g, " ").toUpperCase();
   const banglaName = String(input?.banglaName ?? "").trim();
   const dateOfBirth = String(input?.dateOfBirth ?? "").trim();
   const gender = String(input?.gender ?? "").trim().toUpperCase();
-  const fatherName = capitalizeWords(String(input?.fatherName ?? "").trim().replace(/\s+/g, " "));
-  const motherName = capitalizeWords(String(input?.motherName ?? "").trim().replace(/\s+/g, " "));
+  const fatherName = String(input?.fatherName ?? "").trim().replace(/\s+/g, " ").toUpperCase();
+  const motherName = String(input?.motherName ?? "").trim().replace(/\s+/g, " ").toUpperCase();
   const phone = String(input?.phone ?? "").trim();
   const address = capitalizeWords(String(input?.address ?? "").trim().replace(/\s+/g, " "));
   const roll = String(input?.roll ?? "").trim().toUpperCase();

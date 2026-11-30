@@ -537,22 +537,22 @@ export const MarksheetSheet = forwardRef<HTMLDivElement, MarksheetSheetProps>(
                   default and SCRIPT_FONT above). */}
               <LeaderRow
                 label={L("Name of Student", "শিক্ষার্থীর নাম")}
-                value={infoValue(result.studentName)}
+                value={infoValue(result.studentName ? result.studentName.toUpperCase() : "")}
                 valueFont={SCRIPT_FONT}
               />
               <LeaderRow
                 label={L("Father's Name", "পিতার নাম")}
-                value={data.fatherName || ""}
+                value={data.fatherName ? data.fatherName.toUpperCase() : ""}
                 valueFont={SCRIPT_FONT}
               />
               <LeaderRow
                 label={L("Mother's Name", "মাতার নাম")}
-                value={data.motherName || ""}
+                value={data.motherName ? data.motherName.toUpperCase() : ""}
                 valueFont={SCRIPT_FONT}
               />
               <LeaderRow
                 label={L("Institution", "প্রতিষ্ঠান")}
-                value={infoValue(institutionName)}
+                value={infoValue(institutionName ? institutionName.toUpperCase() : "")}
                 valueFont={SCRIPT_FONT}
               />
 

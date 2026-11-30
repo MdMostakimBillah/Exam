@@ -658,10 +658,10 @@ export default function RollNumbersPage() {
                   {seatPageStudents.map((s) => {
                     const reg = firstReg.get(s.id);
                     const nameBn = [s.firstNameBn, s.lastNameBn].filter(Boolean).join(" ");
-                    const nameEn = [s.firstName, s.lastName].filter(Boolean).join(" ");
+                    const nameEn = [s.firstName, s.lastName].filter(Boolean).join(" ").toUpperCase();
                     const displayName = (isBn ? (nameBn || nameEn) : (nameEn || nameBn)) || "-";
                     const photoUrl = photoMap[s.id] || s.photo;
-                    const instLabel = institutionMap.get(s.institutionId) || 'Unknown';
+                    const instLabel = (institutionMap.get(s.institutionId) || 'Unknown').toUpperCase();
                     const initials = (s.firstName || s.lastName || '?').charAt(0).toUpperCase();
 
                     return (

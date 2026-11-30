@@ -51,7 +51,7 @@ function CertificateTemplateImpl({
   const accentStr = `rgb(${p.rgb.join(",")})`;
   const tint = p.tint;
   const line = p.light;
-  const institution = cert.institutionName || "";
+  const institution = (cert.institutionName || "").toUpperCase();
 
   const sigLabel = isBn ? "প্রধান শিক্ষক / প্রতিষ্ঠান প্রধান" : "Principal / Head of Institution";
   const issuerLabel = isBn ? "অনুমোদিত স্বাক্ষরকর্তা" : "Authorized Signatory";
@@ -283,7 +283,7 @@ function CertificateTemplateImpl({
               margin: "8px auto 0",
             }}
           >
-            {cert.studentName}
+            {cert.studentName ? cert.studentName.toUpperCase() : ""}
           </div>
           <div
             style={{

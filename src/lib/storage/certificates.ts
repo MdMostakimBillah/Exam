@@ -42,9 +42,9 @@ function mapCertificate(data: any): Certificate {
     sessionId: data.session_id,
     certificateNumber: data.certificate_number,
     studentId: data.student_id,
-    studentName: data.student_name,
+    studentName: data.student_name ? String(data.student_name).toUpperCase() : data.student_name,
     institutionId: data.institution_id,
-    institutionName: data.institution_name,
+    institutionName: data.institution_name ? String(data.institution_name).toUpperCase() : data.institution_name,
     examId: data.exam_id,
     examName: data.exam_name,
     className: data.class_name,
@@ -133,9 +133,9 @@ export async function createCertificate(data: Omit<Certificate, 'id' | 'createdA
       session_id: data.sessionId,
       certificate_number: data.certificateNumber,
       student_id: data.studentId,
-      student_name: data.studentName,
+      student_name: data.studentName ? String(data.studentName).trim().toUpperCase() : data.studentName,
       institution_id: data.institutionId,
-      institution_name: data.institutionName,
+      institution_name: data.institutionName ? String(data.institutionName).trim().toUpperCase() : data.institutionName,
       exam_id: data.examId,
       exam_name: data.examName,
       class_name: data.className,
@@ -159,9 +159,9 @@ export async function updateCertificate(id: string, data: Partial<Certificate>):
   if (data.sessionId !== undefined) u.session_id = data.sessionId;
   if (data.certificateNumber !== undefined) u.certificate_number = data.certificateNumber;
   if (data.studentId !== undefined) u.student_id = data.studentId;
-  if (data.studentName !== undefined) u.student_name = data.studentName;
+  if (data.studentName !== undefined) u.student_name = data.studentName ? String(data.studentName).trim().toUpperCase() : data.studentName;
   if (data.institutionId !== undefined) u.institution_id = data.institutionId;
-  if (data.institutionName !== undefined) u.institution_name = data.institutionName;
+  if (data.institutionName !== undefined) u.institution_name = data.institutionName ? String(data.institutionName).trim().toUpperCase() : data.institutionName;
   if (data.examId !== undefined) u.exam_id = data.examId;
   if (data.examName !== undefined) u.exam_name = data.examName;
   if (data.className !== undefined) u.class_name = data.className;

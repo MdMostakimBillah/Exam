@@ -175,8 +175,8 @@ export default function InstitutionSettingsPage() {
       await updateInstitutionMutation.mutateAsync({
         id: inst.id,
         data: {
-          name: instName,
-          nameEn: instNameEn,
+          name: instName.trim().toUpperCase(),
+          nameEn: instNameEn.trim().toUpperCase(),
           email: instEmail,
           phone,
           address,
@@ -420,7 +420,7 @@ export default function InstitutionSettingsPage() {
                       </label>
                       <Input
                         value={instName}
-                        onChange={(e) => setInstName(e.target.value)}
+                        onChange={(e) => setInstName(e.target.value.toUpperCase())}
                         placeholder={isBn ? 'মাদ্রাসার নাম' : 'বাংলা নাম'}
                         className={cn(inputCls, "h-10")}
                       />
@@ -431,7 +431,7 @@ export default function InstitutionSettingsPage() {
                       </label>
                       <Input
                         value={instNameEn}
-                        onChange={(e) => setInstNameEn(e.target.value)}
+                        onChange={(e) => setInstNameEn(e.target.value.toUpperCase())}
                         placeholder={isBn ? 'ইংরেজিতে নাম' : 'Institution Name'}
                         className={cn(inputCls, "h-10")}
                       />

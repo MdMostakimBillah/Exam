@@ -152,8 +152,8 @@ export default function InstitutionsPage() {
       await updateInstitutionMutation.mutateAsync({
         id: editingInst.id,
         data: {
-          name: editForm.name.trim(),
-          nameEn: editForm.nameEn.trim(),
+          name: editForm.name.trim().toUpperCase(),
+          nameEn: editForm.nameEn.trim().toUpperCase(),
           code: editForm.code.trim(),
           email: editForm.email.trim(),
           phone: editForm.phone.trim(),
@@ -234,7 +234,7 @@ export default function InstitutionsPage() {
     setCreating(true);
     try {
       const result = await createInstitutionWithAccountServer({
-        name: form.name, code: form.code, slug: form.slug, email: form.email, password: form.password,
+        name: form.name.trim().toUpperCase(), code: form.code, slug: form.slug, email: form.email, password: form.password,
         phone: form.phone, address: form.address, city: form.city, district: form.district,
         contactPerson: form.contactPerson, contactPersonPhone: form.contactPersonPhone, status: form.status,
       });
@@ -528,7 +528,7 @@ export default function InstitutionsPage() {
             <div className="col-span-2 sm:col-span-1">
               <label className={`block text-xs mb-1 ${isDark ? 'text-zinc-500' : 'text-zinc-500'}`}>{isBn ? 'প্রতিষ্ঠানের নাম' : 'Institution Name'} *</label>
               <Input value={form.name} onChange={(e) => {
-                const name = e.target.value;
+                const name = e.target.value.toUpperCase();
                 const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
                 setForm({ ...form, name, slug });
               }} placeholder={isBn ? 'নাম লিখুন' : 'Enter name'} />
@@ -607,7 +607,7 @@ export default function InstitutionsPage() {
               </label>
               <Input
                 value={editForm.name}
-                onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                onChange={(e) => setEditForm({ ...editForm, name: e.target.value.toUpperCase() })}
                 placeholder={isBn ? 'প্রতিষ্ঠানের নাম লিখুন' : 'Enter institution name'}
               />
             </div>
@@ -617,7 +617,7 @@ export default function InstitutionsPage() {
               </label>
               <Input
                 value={editForm.nameEn}
-                onChange={(e) => setEditForm({ ...editForm, nameEn: e.target.value })}
+                onChange={(e) => setEditForm({ ...editForm, nameEn: e.target.value.toUpperCase() })}
                 placeholder={isBn ? 'ইংরেজি নাম (ঐচ্ছিক)' : 'English name (optional)'}
               />
             </div>

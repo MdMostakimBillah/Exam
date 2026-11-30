@@ -289,8 +289,8 @@ export default function InstitutionDetailPage() {
       await updateInstitution.mutateAsync({
         id: inst.id,
         data: {
-          name: editForm.name.trim(),
-          nameEn: editForm.nameEn.trim(),
+          name: editForm.name.trim().toUpperCase(),
+          nameEn: editForm.nameEn.trim().toUpperCase(),
           code: editForm.code.trim(),
           email: editForm.email.trim(),
           phone: editForm.phone.trim(),
@@ -793,7 +793,7 @@ export default function InstitutionDetailPage() {
               </label>
               <Input
                 value={editForm.name}
-                onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                onChange={(e) => setEditForm({ ...editForm, name: e.target.value.toUpperCase() })}
                 placeholder={isBn ? 'প্রতিষ্ঠানের নাম লিখুন' : 'Enter institution name'}
               />
             </div>
@@ -803,7 +803,7 @@ export default function InstitutionDetailPage() {
               </label>
               <Input
                 value={editForm.nameEn}
-                onChange={(e) => setEditForm({ ...editForm, nameEn: e.target.value })}
+                onChange={(e) => setEditForm({ ...editForm, nameEn: e.target.value.toUpperCase() })}
                 placeholder={isBn ? 'ইংরেজি নাম (ঐচ্ছিক)' : 'English name (optional)'}
               />
             </div>

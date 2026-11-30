@@ -17,9 +17,9 @@ function mapResult(data: any): Result {
     id: data.id,
     sessionId: data.session_id,
     studentId: data.student_id,
-    studentName: data.student_name,
+    studentName: data.student_name ? String(data.student_name).toUpperCase() : data.student_name,
     institutionId: data.institution_id,
-    institutionName: data.institution_name,
+    institutionName: data.institution_name ? String(data.institution_name).toUpperCase() : data.institution_name,
     examId: data.exam_id,
     examName: data.exam_name,
     className: data.class_name,
@@ -154,9 +154,9 @@ export async function createResult(data: Omit<Result, 'id' | 'createdAt' | 'upda
     .insert({
       session_id: data.sessionId,
       student_id: data.studentId,
-      student_name: data.studentName,
+      student_name: data.studentName ? String(data.studentName).trim().toUpperCase() : data.studentName,
       institution_id: data.institutionId,
-      institution_name: data.institutionName,
+      institution_name: data.institutionName ? String(data.institutionName).trim().toUpperCase() : data.institutionName,
       exam_id: data.examId,
       exam_name: data.examName,
       class_name: data.className,
@@ -184,9 +184,9 @@ export async function updateResult(id: string, data: Partial<Result>): Promise<R
   const updateData: any = { updated_at: new Date().toISOString() };
   if (data.sessionId !== undefined) updateData.session_id = data.sessionId;
   if (data.studentId !== undefined) updateData.student_id = data.studentId;
-  if (data.studentName !== undefined) updateData.student_name = data.studentName;
+  if (data.studentName !== undefined) updateData.student_name = data.studentName ? String(data.studentName).trim().toUpperCase() : data.studentName;
   if (data.institutionId !== undefined) updateData.institution_id = data.institutionId;
-  if (data.institutionName !== undefined) updateData.institution_name = data.institutionName;
+  if (data.institutionName !== undefined) updateData.institution_name = data.institutionName ? String(data.institutionName).trim().toUpperCase() : data.institutionName;
   if (data.examId !== undefined) updateData.exam_id = data.examId;
   if (data.examName !== undefined) updateData.exam_name = data.examName;
   if (data.className !== undefined) updateData.class_name = data.className;

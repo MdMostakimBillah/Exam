@@ -66,8 +66,8 @@ const INSTITUTION_SLUG_CACHE = new Map<string, Institution>();
 function mapInstitution(data: any): Institution {
   return {
     id: data.id,
-    name: data.name,
-    nameEn: data.name_en ?? '',
+    name: data.name ? String(data.name).toUpperCase() : data.name,
+    nameEn: data.name_en ? String(data.name_en).toUpperCase() : '',
     code: data.code,
     slug: data.slug,
     email: data.email,
@@ -188,8 +188,8 @@ async function syncInstitutionNameCopies(institutionId: string, name: string): P
 export async function updateInstitution(id: string, data: Partial<Institution>): Promise<Institution | undefined> {
   const supabase = createClient();
   const u: any = { updated_at: new Date().toISOString() };
-  if (data.name !== undefined) u.name = data.name;
-  if (data.nameEn !== undefined) u.name_en = data.nameEn;
+  if (data.name !== undefined) u.name = data.name ? String(data.name).trim().toUpperCase() : data.name;
+  if (data.nameEn !== undefined) u.name_en = data.nameEn ? String(data.nameEn).trim().toUpperCase() : data.nameEn;
   if (data.code !== undefined) u.code = data.code;
   if (data.slug !== undefined) u.slug = data.slug;
   if (data.email !== undefined) u.email = data.email;

@@ -241,7 +241,9 @@ export default function ApplyPage() {
 
   const set = (key: keyof typeof emptyForm, value: string) => {
     let val = value;
-    if (key === "englishName" || key === "fatherName" || key === "motherName" || key === "address") {
+    if (key === "englishName" || key === "fatherName" || key === "motherName") {
+      val = value.toUpperCase();
+    } else if (key === "address") {
       val = capitalizeWords(value);
     } else if (key === "roll") {
       val = value.toUpperCase();
@@ -323,12 +325,12 @@ export default function ApplyPage() {
       const res = await submitStudentApplication({
         institutionId: form.institutionId,
         classId: form.classId,
-        englishName: capitalizeWords(form.englishName.trim()),
+        englishName: form.englishName.trim().toUpperCase(),
         banglaName: form.banglaName.trim() || undefined,
         dateOfBirth: form.dateOfBirth,
         gender: form.gender,
-        fatherName: capitalizeWords(form.fatherName.trim()),
-        motherName: form.motherName.trim() ? capitalizeWords(form.motherName.trim()) : undefined,
+        fatherName: form.fatherName.trim().toUpperCase(),
+        motherName: form.motherName.trim() ? form.motherName.trim().toUpperCase() : undefined,
         phone: form.phone.trim(),
         address: capitalizeWords(form.address.trim()),
         roll: form.roll.trim() || undefined,

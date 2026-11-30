@@ -48,7 +48,7 @@ export default function StudentsPage() {
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
   const [deletingStudent, setDeletingStudent] = useState<Student | null>(null);
-  const [editForm, setEditForm] = useState({ firstName: "", lastName: "", class: "", section: "", roll: "", status: "" });
+  const [editForm, setEditForm] = useState({ firstName: "", lastName: "", fatherName: "", motherName: "", class: "", section: "", roll: "", status: "" });
   const [refreshKey, setRefreshKey] = useState(0);
   const [pageSize, setPageSize] = useState<number>(30);
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -160,12 +160,12 @@ export default function StudentsPage() {
     .filter(({ s }) => selection.isSelected(s.id))
     .map(({ s, sn }) => ({
       sn: String(sn),
-      name: `${s.firstName} ${s.lastName}`,
+      name: `${s.firstName} ${s.lastName}`.trim().toUpperCase(),
       regNumber: latestReg.get(s.id)?.registrationNumber || '-',
       photo: photoMap[s.id] || s.photo || '',
-      institution: getInstitutionName(s.institutionId),
-      father: s.fatherName || '-',
-      mother: s.motherName || '-',
+      institution: (getInstitutionName(s.institutionId) || '-').toUpperCase(),
+      father: s.fatherName ? s.fatherName.toUpperCase() : '-',
+      mother: s.motherName ? s.motherName.toUpperCase() : '-',
       phone: s.phone || '-',
       address: s.address || '-',
       dob: s.dateOfBirth || '-',
@@ -196,11 +196,11 @@ export default function StudentsPage() {
     if (filtered.length === 0) return;
     const rows = filtered.map((s, i) => ({
       sn: i + 1,
-      name: `${s.firstName} ${s.lastName}`.trim(),
+      name: `${s.firstName} ${s.lastName}`.trim().toUpperCase(),
       regNumber: getRegNumber(s.id),
-      institution: getInstitutionName(s.institutionId),
-      father: s.fatherName || '-',
-      mother: s.motherName || '-',
+      institution: (getInstitutionName(s.institutionId) || '-').toUpperCase(),
+      father: s.fatherName ? s.fatherName.toUpperCase() : '-',
+      mother: s.motherName ? s.motherName.toUpperCase() : '-',
       phone: s.phone || '-',
       address: s.address || '-',
       dob: s.dateOfBirth || '-',
@@ -224,8 +224,10 @@ export default function StudentsPage() {
   const handleEdit = (student: Student) => {
     setEditingStudent(student);
     setEditForm({
-      firstName: student.firstName,
-      lastName: student.lastName,
+      firstName: student.firstName || "",
+      lastName: student.lastName || "",
+      fatherName: student.fatherName || "",
+      motherName: student.motherName || "",
       class: student.class,
       section: student.section,
       roll: student.roll,
@@ -239,8 +241,10 @@ export default function StudentsPage() {
     await updateStudentMutation.mutateAsync({
       id: editingStudent.id,
       data: {
-        firstName: capitalizeWords(editForm.firstName.trim()),
-        lastName: capitalizeWords(editForm.lastName.trim()),
+        firstName: editForm.firstName.trim().toUpperCase(),
+        lastName: editForm.lastName.trim().toUpperCase(),
+        fatherName: editForm.fatherName.trim().toUpperCase(),
+        motherName: editForm.motherName.trim().toUpperCase(),
         class: editForm.class,
         section: editForm.section,
         roll: editForm.roll.trim(),
@@ -539,11 +543,19 @@ export default function StudentsPage() {
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label className={`block text-[11px] mb-1.5 font-medium ${labelCls}`}>{isBn ? 'ইংরেজি নাম' : 'First Name'}</label>
-                    <Input value={editForm.firstName} onChange={(e) => setEditForm({ ...editForm, firstName: capitalizeWords(e.target.value) })} className={inputCls} />
+                    <Input value={editForm.firstName} onChange={(e) => setEditForm({ ...editForm, firstName: e.target.value.toUpperCase() })} className={inputCls} />
                   </div>
                   <div>
                     <label className={`block text-[11px] mb-1.5 font-medium ${labelCls}`}>{isBn ? 'শেষ নাম' : 'Last Name'}</label>
-                    <Input value={editForm.lastName} onChange={(e) => setEditForm({ ...editForm, lastName: capitalizeWords(e.target.value) })} className={inputCls} />
+                    <Input value={editForm.lastName} onChange={(e) => setEditForm({ ...editForm, lastName: e.target.value.toUpperCase() })} className={inputCls} />
+                  </div>
+                  <div>
+                    <label className={`block text-[11px] mb-1.5 font-medium ${labelCls}`}>{isBn ? 'পিতার নাম' : "Father's Name"}</label>
+                    <Input value={editForm.fatherName} onChange={(e) => setEditForm({ ...editForm, fatherName: e.target.value.toUpperCase() })} className={inputCls} />
+                  </div>
+                  <div>
+                    <label className={`block text-[11px] mb-1.5 font-medium ${labelCls}`}>{isBn ? 'মাতার নাম' : "Mother's Name"}</label>
+                    <Input value={editForm.motherName} onChange={(e) => setEditForm({ ...editForm, motherName: e.target.value.toUpperCase() })} className={inputCls} />
                   </div>
                   <div>
                     <label className={`block text-[11px] mb-1.5 font-medium ${labelCls}`}>{isBn ? 'শ্রেণী' : 'Class'}</label>

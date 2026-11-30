@@ -609,9 +609,10 @@ export function AdmitCardTemplate({ view }: { view: CardView }) {
     .filter(Boolean)
     .join(" ");
 
+  const instName = view.institutionName ? view.institutionName.toUpperCase() : "—";
   const collegeText = view.institutionCode
-    ? `${view.institutionCode}-${view.institutionName}`
-    : view.institutionName || "—";
+    ? `${view.institutionCode}-${instName}`
+    : instName;
 
   const classNameFull = `${view.className}${
     view.section && view.section !== "—" ? ` / ${view.section}` : ""
@@ -624,15 +625,15 @@ export function AdmitCardTemplate({ view }: { view: CardView }) {
       { label: L("Roll No.", "রোল নম্বর"), value: view.examRoll || "—" },
     ],
     [
-      { label: L("Name of Examinee", "পরীক্ষার্থীর নাম"), value: view.studentName || "—" },
+      { label: L("Name of Examinee", "পরীক্ষার্থীর নাম"), value: view.studentName ? view.studentName.toUpperCase() : "—" },
       { label: L("Registration No.", "নিবন্ধন নম্বর"), value: view.registrationNumber || "—" },
     ],
     [
-      { label: L("Father's Name", "পিতার নাম"), value: view.fatherName || "—" },
+      { label: L("Father's Name", "পিতার নাম"), value: view.fatherName ? view.fatherName.toUpperCase() : "—" },
       { label: L("Session", "সেশন"), value: sessionLabel || "—" },
     ],
     [
-      { label: L("Mother's Name", "মাতার নাম"), value: view.motherName || "—" },
+      { label: L("Mother's Name", "মাতার নাম"), value: view.motherName ? view.motherName.toUpperCase() : "—" },
       { label: L("Date of Birth", "জন্ম তারিখ"), value: formatDob(view.dob || "", bn) },
     ],
     [

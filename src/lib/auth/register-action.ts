@@ -73,11 +73,13 @@ export async function registerInstitution(data: {
     if ((data.logoUrl || "").length > 500) return { success: false, error: "Logo URL is too long" };
 
     // 1. Create institution
+    const institutionName = String(data.name || "").trim().toUpperCase();
+    const institutionNameEn = data.nameEnglish ? String(data.nameEnglish).trim().toUpperCase() : null;
     const { data: institution, error: instError } = await supabaseAdmin
       .from("institutions")
       .insert({
-        name: data.name,
-        name_en: data.nameEnglish || null,
+        name: institutionName,
+        name_en: institutionNameEn,
         code: data.code,
         slug: data.slug,
         email: data.email,

@@ -145,7 +145,7 @@ async function resolveInstitutionNameEn(id: unknown): Promise<string> {
       .select("name_en")
       .eq("id", String(id))
       .maybeSingle();
-    return String((data as { name_en?: string } | null)?.name_en || "");
+    return String((data as { name_en?: string } | null)?.name_en || "").toUpperCase();
   } catch {
     return "";
   }
@@ -385,8 +385,8 @@ async function transcriptExtras(
       : FALLBACK_BANDS;
 
   return {
-    fatherName: String(studentRow?.father_name || ""),
-    motherName: String(studentRow?.mother_name || ""),
+    fatherName: String(studentRow?.father_name || "").toUpperCase(),
+    motherName: String(studentRow?.mother_name || "").toUpperCase(),
     sessionName: String(session?.name || ""),
     examDate: exam?.exam_date ? String(exam.exam_date) : null,
     gradeBands: bands,
