@@ -361,45 +361,6 @@ export default function InstitutionDashboardPage() {
                 </div>
               </div>
 
-              {/* Quick Thematic Summary Strip */}
-              {classStats.length > 0 && (
-                <div className={`grid grid-cols-3 gap-2 px-5 py-2.5 border-b ${isDark ? "border-white/[0.04] bg-white/[0.01]" : "border-zinc-100 bg-zinc-50/60"}`}>
-                  <div className={`rounded-md px-3 py-2 flex items-center gap-2 ${isDark ? "bg-white/[0.02] border border-white/[0.04]" : "bg-white border border-zinc-200/60 shadow-xs"}`}>
-                    <div className={`h-6 w-6 rounded flex items-center justify-center shrink-0 ${iconBg}`}>
-                      <Users className={`h-3 w-3 ${iconColor}`} />
-                    </div>
-                    <div className="min-w-0">
-                      <p className={`text-[10px] font-medium uppercase tracking-wider ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>{isBn ? 'মোট' : 'Total'}</p>
-                      <p className={`text-sm font-bold leading-tight ${isDark ? "text-white" : "text-zinc-900"}`}>{classTotals.total}</p>
-                    </div>
-                  </div>
-                  <div className={`rounded-md px-3 py-2 flex items-center gap-2 ${isDark ? "bg-white/[0.02] border border-white/[0.04]" : "bg-white border border-zinc-200/60 shadow-xs"}`}>
-                    <div className="h-6 w-6 rounded flex items-center justify-center shrink-0 bg-sky-500/10 text-sky-600 dark:text-sky-400 font-bold text-[11px]">
-                      M
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1">
-                        <p className="text-[10px] font-medium uppercase tracking-wider text-sky-600 dark:text-sky-400">{isBn ? 'ছাত্র' : 'Male'}</p>
-                        <span className="text-[9px] text-zinc-400">({classTotals.total > 0 ? Math.round((classTotals.male / classTotals.total) * 100) : 0}%)</span>
-                      </div>
-                      <p className="text-sm font-bold leading-tight text-sky-600 dark:text-sky-400">{classTotals.male}</p>
-                    </div>
-                  </div>
-                  <div className={`rounded-md px-3 py-2 flex items-center gap-2 ${isDark ? "bg-white/[0.02] border border-white/[0.04]" : "bg-white border border-zinc-200/60 shadow-xs"}`}>
-                    <div className="h-6 w-6 rounded flex items-center justify-center shrink-0 bg-pink-500/10 text-pink-600 dark:text-pink-400 font-bold text-[11px]">
-                      F
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1">
-                        <p className="text-[10px] font-medium uppercase tracking-wider text-pink-600 dark:text-pink-400">{isBn ? 'ছাত্রী' : 'Female'}</p>
-                        <span className="text-[9px] text-zinc-400">({classTotals.total > 0 ? Math.round((classTotals.female / classTotals.total) * 100) : 0}%)</span>
-                      </div>
-                      <p className="text-sm font-bold leading-tight text-pink-600 dark:text-pink-400">{classTotals.female}</p>
-                    </div>
-                  </div>
-                </div>
-              )}
-
               {classStats.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-16 flex-1">
                   <div className={`h-12 w-12 rounded-md flex items-center justify-center mb-3 ${isDark ? 'bg-white/[0.08]' : 'bg-zinc-100'}`}>
@@ -413,7 +374,7 @@ export default function InstitutionDashboardPage() {
                   </p>
                 </div>
               ) : (
-                <div className="overflow-x-auto flex-1 max-h-[380px] overflow-y-auto">
+                <div className="overflow-x-auto flex-1 max-h-[440px] overflow-y-auto">
                   <table className="w-full text-left text-xs">
                     <thead className={`sticky top-0 z-10 ${isDark ? "bg-[#141416] border-b border-white/[0.06]" : "bg-zinc-50 border-b border-zinc-200"}`}>
                       <tr>
