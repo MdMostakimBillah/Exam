@@ -9,12 +9,15 @@ import { AccentColor } from "@/components/branding/accent-color";
 import { SiteFavicon } from "@/components/branding/site-favicon";
 import { PwaInstaller } from "@/components/pwa/pwa";
 import { useExamsRealtimeSync } from "@/lib/storage/exams";
+import { useNoticesRealtimeSync } from "@/lib/storage/notices";
 
-/** App-wide live exam sync: status changes made by the super admin appear
- *  on every signed-in institution's screen immediately (no reload). */
+/** App-wide live exam & notice sync: exam status changes and broadcast notices
+ *  created/deleted by the super admin appear on every signed-in institution's
+ *  screen immediately (no reload). */
 function ExamsLiveSync() {
   const { user } = useAuth();
   useExamsRealtimeSync(!!user);
+  useNoticesRealtimeSync(!!user);
   return null;
 }
 

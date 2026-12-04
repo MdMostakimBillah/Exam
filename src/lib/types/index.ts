@@ -422,6 +422,21 @@ export interface Payment {
   updatedAt: string;
 }
 
+export type NoticeTarget = 'ALL_INSTITUTIONS';
+
+export interface Notice {
+  id: string;
+  title: string;
+  message: string;
+  type: 'info' | 'success' | 'warning' | 'error';
+  target: NoticeTarget;
+  /** ISO timestamp when the notice expires; undefined/null = active until deleted */
+  expiresAt?: string | null;
+  createdBy?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Notification {
   id: string;
   userId: string;
@@ -432,6 +447,10 @@ export interface Notification {
   createdAt: string;
   /** Optional route opened when the notification is clicked */
   link?: string;
+  /** Linked broadcast notice id, if generated from an institution notice */
+  noticeId?: string | null;
+  /** Expiration timestamp inherited from linked notice */
+  expiresAt?: string | null;
 }
 
 /** Problem categories accepted on the public Help & Support page. */

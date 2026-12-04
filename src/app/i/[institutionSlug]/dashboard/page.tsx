@@ -15,13 +15,14 @@ import { useResultsByInstitution } from "@/lib/storage/results";
 import { usePaymentsByInstitution } from "@/lib/storage/payments";
 import { useCurrentSession } from "@/lib/storage/sessions";
 import { useClasses } from "@/lib/storage/classes";
-import { Users, FileText, ClipboardList, Clock, CheckCircle, XCircle, DollarSign, Wallet, Activity, ArrowRight, FileDown, GraduationCap, BarChart3 } from "lucide-react";
+import { useActiveNotices } from "@/lib/storage/notices";
+import { Users, FileText, ClipboardList, Clock, CheckCircle, XCircle, DollarSign, Wallet, Activity, ArrowRight, FileDown, GraduationCap, BarChart3, Megaphone, Info, AlertTriangle } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils/helpers";
 import { useTheme } from "@/contexts/theme-context";
 import { useLang } from "@/contexts/language-context";
 import { LoadingBar } from "@/components/ui/loading-bar";
-import { Registration } from "@/lib/types";
+import { Notice, Registration } from "@/lib/types";
 import {
   AnimatedCounter, FadeIn, StaggerContainer, StaggerItem, useEntranceClock,
 } from "@/components/animation";
@@ -63,6 +64,7 @@ export default function InstitutionDashboardPage() {
   const { data: results = [] } = useResultsByInstitution(inst?.id || '', currentSession?.id);
   const { data: payments = [] } = usePaymentsByInstitution(inst?.id || '', currentSession?.id);
   const { data: allClasses = [] } = useClasses();
+  const { data: activeNotices = [] } = useActiveNotices(!!inst?.id);
 
   // Class-wise student breakdown (male, female, other, total)
   const classStats = useMemo(() => {
@@ -333,6 +335,75 @@ export default function InstitutionDashboardPage() {
                 ))}
               </div>
             </div>
+
+            {/* Super Admin Notices (shown below Registration Stats while active) */}
+            {activeNotices.length > 0 && (
+              <div className={`${card} overflow-hidden`}>
+                <div className={`px-5 py-3.5 border-b flex items-center justify-between ${isDark ? "border-white/[0.06]" : "border-zinc-100"}`}>
+                  <div className="flex items-center gap-2">
+                    <Megaphone className={`h-4 w-4 ${iconColor}`} />
+                    <h3 className={`text-xs font-semibold ${isDark ? "text-white" : "text-zinc-900"}`}>
+                      {isBn ? 'প্রশাসনিক নোটিশ' : 'Notice Board'}
+                    </h3>
+                  </div>
+                  <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${isDark ? "bg-white/[0.06] text-zinc-400" : "bg-zinc-100 text-zinc-600"}`}>
+                    {activeNotices.length}
+                  </span>
+                </div>
+                <div className={`divide-y ${isDark ? 'divide-white/[0.04]' : 'divide-zinc-100'}`}>
+                  {activeNotices.map((notice: Notice) => {
+                    const tone =
+                      notice.type === 'success'
+                        ? { icon: CheckCircle, box: 'bg-emerald-500/10 text-emerald-500', border: 'border-l-emerald-500' }
+                        : notice.type === 'warning'
+                          ? { icon: AlertTriangle, box: 'bg-amber-500/10 text-amber-500', border: 'border-l-amber-500' }
+                          : notice.type === 'error'
+                            ? { icon: XCircle, box: 'bg-red-500/10 text-red-500', border: 'border-l-red-500' }
+                            : { icon: Info, box: 'bg-blue-500/10 text-blue-500', border: 'border-l-blue-500' };
+                    const ToneIcon = tone.icon;
+                    return (
+                      <div key={notice.id} className={`px-5 py-3.5 border-l-[3px] ${tone.border}`}>
+                        <div className="flex items-start gap-3">
+                          <div className={`h-7 w-7 rounded-md flex items-center justify-center shrink-0 mt-0.5 ${tone.box}`}>
+                            <ToneIcon className="h-3.5 w-3.5" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className={`text-sm font-semibold ${isDark ? "text-white" : "text-zinc-900"}`}>
+                              {notice.title}
+                            </p>
+                            <p className={`text-xs mt-1 whitespace-pre-wrap leading-relaxed ${isDark ? "text-zinc-300" : "text-zinc-600"}`}>
+                              {notice.message}
+                            </p>
+                            <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-[10px] ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>
+                              <span>
+                                {new Date(notice.createdAt).toLocaleString('en-US', {
+                                  month: 'short',
+                                  day: 'numeric',
+                                  hour: 'numeric',
+                                  minute: '2-digit',
+                                })}
+                              </span>
+                              {notice.expiresAt && (
+                                <span className="inline-flex items-center gap-1">
+                                  <Clock className="h-3 w-3" />
+                                  {isBn ? 'মেয়াদ:' : 'Valid until'}{' '}
+                                  {new Date(notice.expiresAt).toLocaleString('en-US', {
+                                    month: 'short',
+                                    day: 'numeric',
+                                    hour: 'numeric',
+                                    minute: '2-digit',
+                                  })}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Right: Class-wise Students & Gender Distribution Table */}
