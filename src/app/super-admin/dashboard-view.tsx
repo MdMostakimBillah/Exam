@@ -74,9 +74,9 @@ function StatCard({
     : "bg-white border border-zinc-200 hover:border-zinc-300 rounded-md shadow-sm hover-lift";
   return (
     <Link href={href} className="group block">
-      <div className={`${shell} px-4 py-3 flex items-center gap-3`}>
-        <div className="h-10 w-10 rounded-md flex items-center justify-center shrink-0 bg-brand-accent-soft transition-transform duration-200 group-hover:scale-105">
-          <Icon className="h-5 w-5 text-brand-accent" />
+      <div className={`${shell} px-3 py-2.5 sm:px-4 sm:py-3 flex items-center gap-2.5 sm:gap-3`}>
+        <div className="h-9 w-9 sm:h-10 sm:w-10 rounded-md flex items-center justify-center shrink-0 bg-brand-accent-soft transition-transform duration-200 group-hover:scale-105">
+          <Icon className="h-4 w-4 sm:h-5 sm:w-5 text-brand-accent" />
         </div>
         <div className="flex-1 min-w-0">
           {/* truncate keeps a long currency figure from widening the card on a phone */}
@@ -96,12 +96,12 @@ function DashboardSkeleton({ isDark }: { isDark: boolean }) {
   const sk = isDark ? "bg-white/[0.05]" : "bg-zinc-200/70";
   return (
     <div className="animate-pulse">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
         {Array.from({ length: 4 }).map((_, i) => (
           <div key={`t${i}`} className={`h-[66px] rounded-md ${sk}`} />
         ))}
       </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
         {Array.from({ length: 8 }).map((_, i) => (
           <div key={`a${i}`} className={`h-[66px] rounded-md ${sk}`} />
         ))}
@@ -270,7 +270,7 @@ export function SuperAdminDashboardView({ isLoading }: { isLoading?: boolean }) 
                 appear. */}
             <StaggerContainer delay={t.cards} increment={0.04}>
               {/* Today — Asia/Dhaka day, recomputed against the live lists */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
                 {todayCards.map((s, i) => (
                   <StaggerItem key={`today-${i}`} index={i}>
                     <StatCard {...s} isDark={isDark} countDelay={t.cards + i * 0.04} />
@@ -279,7 +279,7 @@ export function SuperAdminDashboardView({ isLoading }: { isLoading?: boolean }) 
               </div>
 
               {/* Overview — lifetime totals */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
                 {overviewCards.map((s, i) => (
                   <StaggerItem key={`overview-${i}`} index={i + 4}>
                     <StatCard {...s} isDark={isDark} countDelay={t.cards + (i + 4) * 0.04} />
