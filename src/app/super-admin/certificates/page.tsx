@@ -3,6 +3,7 @@ import { useState, useEffect, useMemo } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TableCheckbox } from "@/components/ui/table-checkbox";
 import { useTableSelection } from "@/hooks/use-table-selection";
+import { useUrlSearchSync } from "@/hooks/use-url-search";
 import { PdfExportModal, type PdfColumn } from "@/components/ui/pdf-export-modal";
 import { CertificatePreviewModal } from "@/components/certificate/certificate-preview-modal";
 import { Pagination } from "@/components/ui/pagination";
@@ -35,6 +36,7 @@ export default function CertificatesPage() {
   const [showPdfModal, setShowPdfModal] = useState(false);
   const [pdfScope, setPdfScope] = useState<"all" | "selected">("all");
   const [previewCert, setPreviewCert] = useState<Certificate | null>(null);
+  useUrlSearchSync(setSearch);
 
   const { data: certificates = [] } = useCertificates(undefined, 1, 1000);
   const updateCert = useUpdateCertificate();

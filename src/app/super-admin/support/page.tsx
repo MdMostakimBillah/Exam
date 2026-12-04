@@ -9,6 +9,7 @@ import { useLang } from "@/contexts/language-context";
 import { formatDate } from "@/lib/storage/storage";
 import { SupportReport, SupportStatus } from "@/lib/types";
 import { useInstitutionName } from "@/lib/storage/institutions";
+import { useUrlSearchSync } from "@/hooks/use-url-search";
 import {
   useSupportReports, useUpdateSupportReport, useDeleteSupportReport,
   useHelpdeskContact, useSaveHelpdeskContact, HelpdeskContact,
@@ -82,6 +83,7 @@ export default function SupportPage() {
   }, [contactData, contactSeeded]);
 
   const [search, setSearch] = useState("");
+  useUrlSearchSync(setSearch);
   const [statusFilter, setStatusFilter] = useState<"all" | SupportStatus>("all");
   const [selected, setSelected] = useState<SupportReport | null>(null);
   const [reply, setReply] = useState("");

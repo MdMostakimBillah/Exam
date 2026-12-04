@@ -18,6 +18,7 @@ import { createClient } from "@/lib/supabase/client";
 import { notifySuperAdmins } from "@/lib/storage/notifications";
 import { TableCheckbox } from "@/components/ui/table-checkbox";
 import { useTableSelection } from "@/hooks/use-table-selection";
+import { useUrlSearchSync } from "@/hooks/use-url-search";
 import { PdfExportModal, type PdfColumn } from "@/components/ui/pdf-export-modal";
 import { useTheme } from "@/contexts/theme-context";
 import { useLang } from "@/contexts/language-context";
@@ -55,6 +56,7 @@ export default function InstitutionPaymentsPage() {
   const [payInfo, setPayInfo] = useState<{ bkashNumber: string; bkashName: string; cashAddress: string; instructions: string } | null>(null);
 
   useEffect(() => { setMounted(true); }, []);
+  useUrlSearchSync(setSearch);
 
   useEffect(() => {
     const loadPayInfo = async () => {

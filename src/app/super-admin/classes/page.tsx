@@ -3,6 +3,7 @@ import { useState, useEffect, useMemo } from "react";
 import { Table, TableBody, TableCell, TableHeader, TableRow, TableHead } from "@/components/ui/table";
 import { TableCheckbox } from "@/components/ui/table-checkbox";
 import { useTableSelection } from "@/hooks/use-table-selection";
+import { useUrlSearchSync } from "@/hooks/use-url-search";
 import { PdfExportModal, type PdfColumn } from "@/components/ui/pdf-export-modal";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
@@ -31,6 +32,7 @@ export default function ClassesPage() {
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
 
   useEffect(() => { setMounted(true); }, []);
+  useUrlSearchSync(setSearch);
 
   const { data: allClasses = [] } = useClasses();
   const { data: currentSession } = useCurrentSession();

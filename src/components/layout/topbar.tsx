@@ -1,7 +1,8 @@
 "use client";
 import * as React from "react";
 import { cn, getInitials } from "@/lib/utils/helpers";
-import { Search, Bell, ChevronDown, Command, Sun, Moon, Settings, LogOut, Calendar, Check, Menu } from "lucide-react";
+import { Bell, ChevronDown, Sun, Moon, Settings, LogOut, Calendar, Check, Menu } from "lucide-react";
+import { TopbarSearch } from "./topbar-search";
 import { Avatar } from "../ui/avatar";
 import { DropdownMenu, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuLabel } from "../ui/dropdown-menu";
 import { useAuth, logout } from "@/lib/auth/auth";
@@ -155,32 +156,16 @@ const Topbar = React.memo(function Topbar({ sidebarCollapsed, side = "left", onM
         >
           <Menu className="h-5 w-5" />
         </button>
-        {/* Search — full control from sm up, icon-only below (fits 320px) */}
-        <button className={cn(
-          'hidden sm:flex items-center gap-3 rounded-md border px-4 py-2 text-sm transition-all duration-200 shrink-0',
-          isDark 
-            ? 'border-white/[0.06] bg-white/[0.02] text-zinc-500 hover:text-zinc-300 hover:border-white/[0.1]' 
-            : 'border-gray-200/50 bg-gray-50/80 text-gray-500 hover:text-gray-900 hover:bg-gray-100 hover:border-gray-300'
-        )}>
-          <Search className="h-4 w-4" />
-          <span>{isBn ? 'অনুসন্ধান...' : 'Search...'}</span>
-          <kbd className={cn(
-            'flex items-center gap-1 rounded border px-2 py-0.5 text-xs font-mono',
-            isDark ? 'border-white/[0.06] bg-white/[0.04] text-zinc-600' : 'border-gray-200 bg-white text-gray-400'
-          )}>
-            <Command className="h-3 w-3" />K
-          </kbd>
-        </button>
-        <button
-          type="button"
-          aria-label={isBn ? 'অনুসন্ধান' : 'Search'}
-          className={cn(
-            'sm:hidden shrink-0 p-2 rounded-md transition-colors',
-            isDark ? 'text-zinc-400 hover:text-white hover:bg-white/[0.06]' : 'text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100'
-          )}
-        >
-          <Search className="h-5 w-5" />
-        </button>
+        {/* Global Search — interactive input on sm+, search icon modal on mobile, Cmd/Ctrl+K everywhere */}
+        <TopbarSearch
+          isSuperAdmin={isSuperAdmin}
+          slug={slug}
+          institutionId={inst?.id || user?.institutionId}
+          currentSessionId={currentSession?.id}
+          sessions={sessions}
+          onSwitchSession={handleSessionSwitch}
+          onLogout={handleLogout}
+        />
       </div>
 
       {/* Right side */}

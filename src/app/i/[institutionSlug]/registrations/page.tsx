@@ -25,6 +25,7 @@ import { ClipboardList, Search, Plus, Eye, FileDown, Upload, User, Users, Camera
 import { TableActionMenu, TableActionItem } from "@/components/ui/table-action-menu";
 import { TableCheckbox } from "@/components/ui/table-checkbox";
 import { useTableSelection } from "@/hooks/use-table-selection";
+import { useUrlSearchSync } from "@/hooks/use-url-search";
 import { PdfExportModal, type PdfColumn } from "@/components/ui/pdf-export-modal";
 import { LoadingBar } from "@/components/ui/loading-bar";
 
@@ -62,6 +63,7 @@ export default function InstitutionRegistrationsPage() {
   const { toast } = useToast();
   const [mounted, setMounted] = useState(false);
   const [search, setSearch] = useState("");
+  useUrlSearchSync(setSearch);
   const [statusFilter, setStatusFilter] = useState("");
   const [examFilter, setExamFilter] = useState("");
   const [classFilter, setClassFilter] = useState("");

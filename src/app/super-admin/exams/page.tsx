@@ -16,6 +16,7 @@ import { useTheme } from "@/contexts/theme-context";
 import { useLang } from "@/contexts/language-context";
 import { TableCheckbox } from "@/components/ui/table-checkbox";
 import { useTableSelection } from "@/hooks/use-table-selection";
+import { useUrlSearchSync } from "@/hooks/use-url-search";
 import { PdfExportModal, type PdfColumn } from "@/components/ui/pdf-export-modal";
 import { cn } from "@/lib/utils/helpers";
 import { LoadingBar } from "@/components/ui/loading-bar";
@@ -60,6 +61,7 @@ export default function ExamsPage() {
   const [mounted, setMounted] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  useUrlSearchSync(setSearch);
   const [showModal, setShowModal] = useState(false);
   const [editingExam, setEditingExam] = useState<Exam | null>(null);
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);

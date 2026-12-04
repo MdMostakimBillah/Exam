@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { TableCheckbox } from "@/components/ui/table-checkbox";
 import { Pagination } from "@/components/ui/pagination";
 import { useTableSelection } from "@/hooks/use-table-selection";
+import { useUrlSearchSync } from "@/hooks/use-url-search";
 import { PdfExportModal, type PdfColumn } from "@/components/ui/pdf-export-modal";
 import { useStudentsByInstitution, useDeleteStudent, useStudentPhotos } from "@/lib/storage/students";
 import { useInstitutionBySlug } from "@/lib/storage/institutions";
@@ -54,6 +55,7 @@ export default function InstitutionStudentsPage() {
   const [currentPage, setCurrentPage] = useState<number>(1);
 
   useEffect(() => { setMounted(true); }, []);
+  useUrlSearchSync(setSearch);
 
   const { data: inst } = useInstitutionBySlug(slug);
   const { data: currentSession } = useCurrentSession();

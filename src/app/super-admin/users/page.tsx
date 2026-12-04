@@ -5,6 +5,7 @@ import { Modal, ModalFooter } from "@/components/ui/modal";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TableCheckbox } from "@/components/ui/table-checkbox";
 import { useTableSelection } from "@/hooks/use-table-selection";
+import { useUrlSearchSync } from "@/hooks/use-url-search";
 import { PdfExportModal, type PdfColumn } from "@/components/ui/pdf-export-modal";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -29,6 +30,7 @@ export default function UsersPage() {
 
   const [mounted, setMounted] = useState(false);
   const [search, setSearch] = useState("");
+  useUrlSearchSync(setSearch);
   const [roleFilter, setRoleFilter] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);

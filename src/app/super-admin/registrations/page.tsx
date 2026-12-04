@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { TableCheckbox } from "@/components/ui/table-checkbox";
 import { Pagination } from "@/components/ui/pagination";
 import { useTableSelection } from "@/hooks/use-table-selection";
+import { useUrlSearchSync } from "@/hooks/use-url-search";
 import { PdfExportModal, type PdfColumn } from "@/components/ui/pdf-export-modal";
 import { useRegistrations, useUpdateRegistration, useDeleteRegistration } from "@/lib/storage/registrations";
 import { useStudentPhotos } from "@/lib/storage/students";
@@ -46,6 +47,7 @@ export default function RegistrationsPage() {
   const [currentPage, setCurrentPage] = useState<number>(1);
 
   useEffect(() => { setMounted(true); }, []);
+  useUrlSearchSync(setSearch);
 
   const { toast } = useToast();
   const { data: registrations = [], isFetching } = useRegistrations();

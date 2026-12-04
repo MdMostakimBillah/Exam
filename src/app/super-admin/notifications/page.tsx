@@ -3,6 +3,7 @@ import { useState, useEffect, useMemo } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TableCheckbox } from "@/components/ui/table-checkbox";
 import { useTableSelection } from "@/hooks/use-table-selection";
+import { useUrlSearchSync } from "@/hooks/use-url-search";
 import { PdfExportModal, type PdfColumn } from "@/components/ui/pdf-export-modal";
 import { Badge } from "@/components/ui/badge";
 import { Modal, ModalFooter } from "@/components/ui/modal";
@@ -132,6 +133,7 @@ export default function NotificationsPage() {
   const deleteNoticeMutation = useDeleteInstitutionNotice();
 
   useEffect(() => { setMounted(true); }, []);
+  useUrlSearchSync(setNoticeSearch);
 
   // Re-evaluate Active/Expired badge when the next active notice expires
   useEffect(() => {

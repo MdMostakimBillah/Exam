@@ -3,6 +3,7 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TableCheckbox } from "@/components/ui/table-checkbox";
 import { useTableSelection } from "@/hooks/use-table-selection";
+import { useUrlSearchSync } from "@/hooks/use-url-search";
 import { PdfExportModal, type PdfColumn } from "@/components/ui/pdf-export-modal";
 import { Modal, ModalFooter } from "@/components/ui/modal";
 import { Badge } from "@/components/ui/badge";
@@ -52,6 +53,7 @@ export default function PaymentsPage() {
   const [processing, setProcessing] = useState(false);
   // Students ticked inside the approve modal
   const [selectedRegs, setSelectedRegs] = useState<string[]>([]);
+  useUrlSearchSync(setSearch);
 
   const { data: fetchedPayments, isFetching: isFetchingPayments } = useAllPayments();
   const { data: registrationFees = [] } = useRegistrationFeeSummary();

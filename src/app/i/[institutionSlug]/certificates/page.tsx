@@ -16,6 +16,7 @@ import { Certificate, Result } from "@/lib/types";
 import { Award, Search, Plus, Eye, XCircle, RotateCcw, FileText, Layers, FileDown } from "lucide-react";
 import { TableCheckbox } from "@/components/ui/table-checkbox";
 import { useTableSelection } from "@/hooks/use-table-selection";
+import { useUrlSearchSync } from "@/hooks/use-url-search";
 import { PdfExportModal, type PdfColumn } from "@/components/ui/pdf-export-modal";
 import { CertificatePreviewModal } from "@/components/certificate/certificate-preview-modal";
 import { Pagination } from "@/components/ui/pagination";
@@ -49,6 +50,7 @@ export default function InstitutionCertificatesPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => { setMounted(true); }, []);
+  useUrlSearchSync(setSearch);
 
   const { data: inst } = useInstitutionBySlug(slug);
   const { data: currentSession } = useCurrentSession();

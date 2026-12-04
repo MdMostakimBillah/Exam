@@ -6,6 +6,7 @@ import { Select } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TableCheckbox } from "@/components/ui/table-checkbox";
 import { useTableSelection } from "@/hooks/use-table-selection";
+import { useUrlSearchSync } from "@/hooks/use-url-search";
 import { PdfExportModal, type PdfColumn } from "@/components/ui/pdf-export-modal";
 import { useInstitutions, useUpdateInstitution, useDeleteInstitution, useInstitutionName } from "@/lib/storage/institutions";
 import { createInstitutionWithAccountServer } from "@/lib/auth/institution-actions";
@@ -56,6 +57,7 @@ export default function InstitutionsPage() {
   const [updating, setUpdating] = useState(false);
 
   useEffect(() => { setMounted(true); }, []);
+  useUrlSearchSync(setSearch);
 
   const { data: institutions = [], isFetching, error: institutionsError } = useInstitutions();
   const queryClient = useQueryClient();
