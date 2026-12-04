@@ -16,7 +16,7 @@ import { usePaymentsByInstitution } from "@/lib/storage/payments";
 import { useCurrentSession } from "@/lib/storage/sessions";
 import { useClasses } from "@/lib/storage/classes";
 import { useActiveNotices } from "@/lib/storage/notices";
-import { Users, FileText, ClipboardList, Clock, CheckCircle, XCircle, DollarSign, Wallet, Activity, ArrowRight, FileDown, GraduationCap, BarChart3, Megaphone, Info, AlertTriangle } from "lucide-react";
+import { Users, FileText, ClipboardList, Clock, CheckCircle, XCircle, DollarSign, Wallet, Activity, ArrowRight, FileDown, GraduationCap, BarChart3, Megaphone } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils/helpers";
 import { useTheme } from "@/contexts/theme-context";
@@ -264,7 +264,7 @@ export default function InstitutionDashboardPage() {
         {/* Content Grid */}
         <FadeIn delay={seq.sections} duration={0.45} y={12}>
         <div className="grid grid-cols-12 gap-6">
-          {/* Left: Available Exams & Registration Stats */}
+          {/* Left: Available Exams & Notices */}
           <div className="col-span-12 lg:col-span-5 space-y-6">
             {/* Available Exams */}
             <div className={`${card}`}>
@@ -314,29 +314,7 @@ export default function InstitutionDashboardPage() {
               )}
             </div>
 
-            {/* Registration Stats */}
-            <div className={`${card}`}>
-              <div className={`px-5 py-3.5 border-b ${isDark ? "border-white/[0.06]" : "border-zinc-100"}`}>
-                <h3 className={`text-xs font-semibold ${isDark ? "text-white" : "text-zinc-900"}`}>
-                  {isBn ? 'নিবন্ধন পরিসংখ্যান' : 'Registration Stats'}
-                </h3>
-              </div>
-              <div className="p-4 grid grid-cols-3 gap-2.5">
-                {[
-                  { label: isBn ? 'বিচারাধীন' : 'Pending', value: pendingStudents, icon: Clock, color: "text-amber-500" },
-                  { label: isBn ? 'অনুমোদিত' : 'Approved', value: approvedStudents, icon: CheckCircle, color: "text-emerald-500" },
-                  { label: isBn ? 'প্রত্যাখ্যান' : 'Rejected', value: rejectedStudents, icon: XCircle, color: "text-rose-500" },
-                ].map((item) => (
-                  <div key={item.label} className={`rounded-md p-2.5 text-center transition-colors ${isDark ? "bg-white/[0.02] border border-white/[0.04]" : "bg-zinc-50 border border-zinc-100"}`}>
-                    <item.icon className={`h-3.5 w-3.5 mx-auto mb-1 ${item.color}`} />
-                    <p className={`text-sm font-bold ${isDark ? "text-white" : "text-zinc-900"}`}>{item.value}</p>
-                    <p className={`text-[10px] truncate ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>{item.label}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Super Admin Notices (shown below Registration Stats while active) */}
+            {/* Super Admin Notices (shown below Available Exams while active) */}
             {activeNotices.length > 0 && (
               <div className={`${card} overflow-hidden`}>
                 <div className={`px-5 py-3.5 border-b flex items-center justify-between ${isDark ? "border-white/[0.06]" : "border-zinc-100"}`}>
@@ -351,56 +329,38 @@ export default function InstitutionDashboardPage() {
                   </span>
                 </div>
                 <div className={`divide-y ${isDark ? 'divide-white/[0.04]' : 'divide-zinc-100'}`}>
-                  {activeNotices.map((notice: Notice) => {
-                    const tone =
-                      notice.type === 'success'
-                        ? { icon: CheckCircle, box: 'bg-emerald-500/10 text-emerald-500', border: 'border-l-emerald-500' }
-                        : notice.type === 'warning'
-                          ? { icon: AlertTriangle, box: 'bg-amber-500/10 text-amber-500', border: 'border-l-amber-500' }
-                          : notice.type === 'error'
-                            ? { icon: XCircle, box: 'bg-red-500/10 text-red-500', border: 'border-l-red-500' }
-                            : { icon: Info, box: 'bg-blue-500/10 text-blue-500', border: 'border-l-blue-500' };
-                    const ToneIcon = tone.icon;
-                    return (
-                      <div key={notice.id} className={`px-5 py-3.5 border-l-[3px] ${tone.border}`}>
-                        <div className="flex items-start gap-3">
-                          <div className={`h-7 w-7 rounded-md flex items-center justify-center shrink-0 mt-0.5 ${tone.box}`}>
-                            <ToneIcon className="h-3.5 w-3.5" />
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <p className={`text-sm font-semibold ${isDark ? "text-white" : "text-zinc-900"}`}>
-                              {notice.title}
-                            </p>
-                            <p className={`text-xs mt-1 whitespace-pre-wrap leading-relaxed ${isDark ? "text-zinc-300" : "text-zinc-600"}`}>
-                              {notice.message}
-                            </p>
-                            <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-[10px] ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>
-                              <span>
-                                {new Date(notice.createdAt).toLocaleString('en-US', {
-                                  month: 'short',
-                                  day: 'numeric',
-                                  hour: 'numeric',
-                                  minute: '2-digit',
-                                })}
-                              </span>
-                              {notice.expiresAt && (
-                                <span className="inline-flex items-center gap-1">
-                                  <Clock className="h-3 w-3" />
-                                  {isBn ? 'মেয়াদ:' : 'Valid until'}{' '}
-                                  {new Date(notice.expiresAt).toLocaleString('en-US', {
-                                    month: 'short',
-                                    day: 'numeric',
-                                    hour: 'numeric',
-                                    minute: '2-digit',
-                                  })}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
+                  {activeNotices.map((notice: Notice) => (
+                    <div key={notice.id} className="px-5 py-3.5">
+                      <p className={`text-sm font-semibold ${isDark ? "text-white" : "text-zinc-900"}`}>
+                        {notice.title}
+                      </p>
+                      <p className={`text-xs mt-1 whitespace-pre-wrap leading-relaxed ${isDark ? "text-zinc-300" : "text-zinc-600"}`}>
+                        {notice.message}
+                      </p>
+                      <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-[10px] ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>
+                        <span>
+                          {new Date(notice.createdAt).toLocaleString('en-US', {
+                            month: 'short',
+                            day: 'numeric',
+                            hour: 'numeric',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                        {notice.expiresAt && (
+                          <span className="inline-flex items-center gap-1">
+                            <Clock className="h-3 w-3" />
+                            {isBn ? 'মেয়াদ:' : 'Valid until'}{' '}
+                            {new Date(notice.expiresAt).toLocaleString('en-US', {
+                              month: 'short',
+                              day: 'numeric',
+                              hour: 'numeric',
+                              minute: '2-digit',
+                            })}
+                          </span>
+                        )}
                       </div>
-                    );
-                  })}
+                    </div>
+                  ))}
                 </div>
               </div>
             )}

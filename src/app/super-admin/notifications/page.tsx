@@ -460,8 +460,8 @@ export default function NotificationsPage() {
                   </p>
                   <p className={`text-xs mt-1 max-w-sm ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>
                     {isBn
-                      ? "নতুন নোটিশ তৈরি করলে তা সকল প্রতিষ্ঠানের ড্যাশবোর্ডে নিবন্ধন পরিসংখ্যান কার্ডের নিচে দেখা যাবে।"
-                      : "Create a notice to display it below the Registration Stats card on every institution's dashboard."}
+                      ? "নতুন নোটিশ তৈরি করলে তা সকল প্রতিষ্ঠানের ড্যাশবোর্ডে প্রদর্শিত হবে।"
+                      : "Create a notice to display it on every institution's dashboard."}
                   </p>
                 </div>
               ) : (
@@ -774,8 +774,8 @@ export default function NotificationsPage() {
         title={isBn ? "সকল প্রতিষ্ঠানের জন্য নোটিশ তৈরি" : "Create Notice for All Institutions"}
         description={
           isBn
-            ? "এই নোটিশটি সকল প্রতিষ্ঠানের ড্যাশবোর্ডে নিবন্ধন পরিসংখ্যান কার্ডের নিচে প্রদর্শিত হবে এবং সময় শেষ হলে স্বয়ংক্রিয়ভাবে সরে যাবে।"
-            : "Displayed below the Registration Stats card on every institution dashboard until its duration ends or you delete it."
+            ? "এই নোটিশটি সকল প্রতিষ্ঠানের ড্যাশবোর্ডে প্রদর্শিত হবে এবং সময় শেষ হলে স্বয়ংক্রিয়ভাবে সরে যাবে।"
+            : "Displayed on every institution dashboard until its duration ends or you delete it."
         }
       >
         <div className="space-y-4">
