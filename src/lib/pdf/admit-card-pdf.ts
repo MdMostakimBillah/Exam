@@ -264,8 +264,19 @@ function applyFontMetricsShim(): () => void {
   };
 }
 
-/** Capture each element and download a single multi-page PDF — one card per A4 portrait page. */
-export async function exportAdmitCardsPdf(elements: HTMLElement[], filename: string): Promise<void> {
+export interface ExportPdfOptions {
+  /** Number of cards stacked vertically per A4 portrait page (default 1; admit cards use 2). */
+  cardsPerPage?: 1 | 2;
+}
+
+/** Capture each element and download a single multi-page PDF.
+ *  With `cardsPerPage: 2`, every A4 portrait page holds up to two admit cards
+ *  (top half + bottom half) separated by a subtle dashed cut line. */
+export async function exportAdmitCardsPdf(
+  elements: HTMLElement[],
+  filename: string,
+  options?: ExportPdfOptions
+): Promise<void> {
   if (elements.length === 0) return;
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
     import("html2canvas"),
@@ -276,25 +287,32 @@ export async function exportAdmitCardsPdf(elements: HTMLElement[], filename: str
   for (const el of elements) await inlineRemoteImages(el);
   await waitForImages(elements);
 
+  const cardsPerPage = options?.cardsPerPage ?? 1;
+  const slotHMm = PAGE_H_MM / cardsPerPage;
+  const slotHPx = Math.round(slotHMm * PX_PER_MM);
+
   const pdf = new jsPDF({ unit: "mm", format: [PAGE_W_MM, PAGE_H_MM], orientation: "portrait" });
   const releaseFontMetricsShim = applyFontMetricsShim();
 
   try {
     for (let i = 0; i < elements.length; i++) {
       const el = elements[i];
+      const slot = i % cardsPerPage;
+      if (i > 0 && slot === 0) pdf.addPage([PAGE_W_MM, PAGE_H_MM], "portrait");
+
       const widthPx = el.offsetWidth || PAGE_W_PX;
-      // offsetHeight is floored at the card's 297mm min-height; scrollHeight
+      // offsetHeight is floored at the card's min-height; scrollHeight
       // exposes whatever the card's overflow:hidden would clip off the bottom.
-      const contentPx = Math.max(el.offsetHeight || PAGE_H_PX, el.scrollHeight || 0);
-      // Shrink-to-fit, never crop: content taller than the page is scaled
-      // down as a whole (uniform width+height) so the ID/footer line always
-      // survives — a 14-subject card prints at ~95% instead of losing 3cm.
+      const contentPx = Math.max(el.offsetHeight || slotHPx, el.scrollHeight || 0);
+      // Shrink-to-fit, never crop: content taller than the slot is scaled
+      // down as a whole (uniform width+height) so the ID/footer line always survives.
       const contentMm = contentPx / PX_PER_MM;
-      const fit = Math.min(1, PAGE_H_MM / contentMm);
+      const fit = Math.min(1, slotHMm / contentMm);
       const drawW = PAGE_W_MM * fit;
       const heightMm = contentMm * fit;
       const x = Math.max((PAGE_W_MM - drawW) / 2, 0);
-      const y = Math.max((PAGE_H_MM - heightMm) / 2, 0);
+      const slotTopMm = slot * slotHMm;
+      const y = slotTopMm + Math.max((slotHMm - heightMm) / 2, 0);
 
       const canvas = await html2canvas(el, {
         scale: CAPTURE_SCALE,
@@ -313,7 +331,7 @@ export async function exportAdmitCardsPdf(elements: HTMLElement[], filename: str
           const doc = clonedDoc as unknown as Document;
           injectFontsIntoClone(doc);
           // Only when content overflows: drop the card's clip so the capture
-          // region below the 297mm floor actually contains the footer.
+          // region below the min-height floor actually contains the footer.
           if (fit < 1) {
             doc.querySelectorAll<HTMLElement>(".admit-card-page").forEach((card) => {
               card.style.overflow = "visible";
@@ -322,8 +340,15 @@ export async function exportAdmitCardsPdf(elements: HTMLElement[], filename: str
         },
       });
       const dataUrl = canvas.toDataURL("image/jpeg", 0.94);
-      if (i > 0) pdf.addPage([PAGE_W_MM, PAGE_H_MM], "portrait");
       pdf.addImage(dataUrl, "JPEG", x, y, drawW, heightMm, undefined, "FAST");
+
+      if (cardsPerPage === 2 && slot === 0 && i + 1 < elements.length) {
+        pdf.setDrawColor(160, 160, 160);
+        pdf.setLineWidth(0.3);
+        pdf.setLineDashPattern([2, 2], 0);
+        pdf.line(6, slotHMm, PAGE_W_MM - 6, slotHMm);
+        pdf.setLineDashPattern([], 0);
+      }
     }
   } finally {
     releaseFontMetricsShim();
@@ -335,18 +360,39 @@ export function openPrintWindow(): Window | null {
   return window.open("", "_blank");
 }
 
-/** Write the card clones into the pre-opened window, then print (A4 portrait, no margin). */
-export async function printAdmitCards(win: Window, elements: HTMLElement[]): Promise<void> {
-  const body = elements
-    .map((el) => {
-      // Same shrink-to-fit rule as the PDF: an overflowing card scales down
-      // as a whole instead of spilling onto a second, half-empty page.
-      const contentPx = Math.max(el.offsetHeight || 0, el.scrollHeight || 0);
-      const fit = contentPx > 0 ? Math.min(1, PAGE_H_PX / contentPx) : 1;
-      const html = el.outerHTML;
-      return fit < 0.999 ? `<div style="zoom:${fit.toFixed(4)}">${html}</div>` : html;
-    })
-    .join("");
+/** Write the card clones into the pre-opened window, then print (A4 portrait, no margin).
+ *  Pairs two admit cards per A4 page (top half + bottom half) separated by a cut line. */
+export async function printAdmitCards(
+  win: Window,
+  elements: HTMLElement[],
+  options?: ExportPdfOptions
+): Promise<void> {
+  const cardsPerPage = options?.cardsPerPage ?? 2;
+  const slotHMm = PAGE_H_MM / cardsPerPage;
+  const slotHPx = Math.round(slotHMm * PX_PER_MM);
+
+  const sheets: string[] = [];
+  for (let i = 0; i < elements.length; i += cardsPerPage) {
+    const chunk = elements.slice(i, i + cardsPerPage);
+    const slotsHtml = chunk
+      .map((el) => {
+        const contentPx = Math.max(el.offsetHeight || 0, el.scrollHeight || 0);
+        const fit = contentPx > 0 ? Math.min(1, slotHPx / contentPx) : 1;
+        const html = el.outerHTML;
+        const inner = fit < 0.999 ? `<div style="zoom:${fit.toFixed(4)}">${html}</div>` : html;
+        return `<div style="width:${PAGE_W_MM}mm;height:${slotHMm}mm;overflow:hidden;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-sizing:border-box">${inner}</div>`;
+      })
+      .join("");
+    const cutLine =
+      cardsPerPage === 2 && chunk.length > 1
+        ? `<div style="position:absolute;top:${slotHMm}mm;left:6mm;right:6mm;border-top:1px dashed #a1a1aa;pointer-events:none;z-index:10"></div>`
+        : "";
+    sheets.push(
+      `<div class="admit-card-sheet" style="position:relative;width:${PAGE_W_MM}mm;height:${PAGE_H_MM}mm;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box">${slotsHtml}${cutLine}</div>`
+    );
+  }
+  const body = sheets.join("");
+
   const cardEl = elements[0]?.querySelector(".admit-card-page");
   const lang = cardEl?.getAttribute("lang") || "en";
   await waitForFonts(document);
@@ -362,8 +408,8 @@ export async function printAdmitCards(win: Window, elements: HTMLElement[]): Pro
       "@font-face{font-family:Kalpurush;src:url('/fonts/kalpurush.ttf') format('truetype');font-weight:400 700;font-display:swap}" +
       "@page{size:210mm 297mm;margin:0}" +
       "html,body{margin:0;padding:0;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}" +
-      ".admit-card-page{page-break-after:always;break-after:page}" +
-      ".admit-card-page:last-child{page-break-after:auto;break-after:auto}" +
+      ".admit-card-sheet{page-break-after:always;break-after:page}" +
+      ".admit-card-sheet:last-child{page-break-after:auto;break-after:auto}" +
       ".admit-card-page,.admit-card-page *{font-family:'Inter',system-ui,-apple-system,'Segoe UI','Hind Siliguri','Noto Sans Bengali','Kalpurush',sans-serif!important}" +
       "</style></head><body>" +
       body +

@@ -308,7 +308,14 @@ export function AdmitCardsPage({ mode = "super", institutionId }: AdmitCardsPage
     stagingRefs.current.clear();
     setStaging({ views, action, filename, win });
     if (action === "pdf") {
-      toast("info", bi(`${views.length} টি কার্ডের পিডিএফ তৈরি হচ্ছে...`, `Preparing PDF for ${views.length} card(s)...`));
+      const pages = Math.ceil(views.length / 2);
+      toast(
+        "info",
+        bi(
+          `${views.length} টি কার্ড (${pages} পাতা, প্রতি পাতায় ২টি) পিডিএফ তৈরি হচ্ছে...`,
+          `Preparing PDF for ${views.length} card(s) (${pages} page${pages > 1 ? "s" : ""}, 2 per page)...`
+        )
+      );
     }
   };
 
@@ -325,10 +332,10 @@ export function AdmitCardsPage({ mode = "super", institutionId }: AdmitCardsPage
         await waitForImages(els);
         if (cancelled) return;
         if (staging.action === "pdf") {
-          await exportAdmitCardsPdf(els, staging.filename);
+          await exportAdmitCardsPdf(els, staging.filename, { cardsPerPage: 2 });
           toast("success", bi("পিডিএফ ডাউনলোড হয়েছে", "PDF downloaded"));
         } else if (staging.win) {
-          await printAdmitCards(staging.win, els);
+          await printAdmitCards(staging.win, els, { cardsPerPage: 2 });
         }
       } catch (err) {
         toast(
@@ -354,7 +361,7 @@ export function AdmitCardsPage({ mode = "super", institutionId }: AdmitCardsPage
     const el = previewBodyRef.current;
     if (!el) return;
     const CARD_W = 793.7; // 210mm in CSS px (portrait width)
-    const CARD_H = 1122.5; // 297mm in CSS px (portrait height)
+    const CARD_H = 561.3; // 148.5mm in CSS px (half-A4 height, 2 cards per A4 page)
     const compute = () => {
       const availW = el.clientWidth - 32;
       const availH = el.clientHeight - 32;
@@ -416,6 +423,25 @@ export function AdmitCardsPage({ mode = "super", institutionId }: AdmitCardsPage
       startExport("pdf", views, name);
       selection.clear();
     } catch {
+      toast("error", bi("কার্ড তৈরি করা যায়নি", "Could not build cards"));
+    }
+  };
+
+  const handleBulkPrint = async () => {
+    if (selectedCards.length === 0) return;
+    const win = openPrintWindow(); // synchronous, inside the click gesture
+    if (!win) {
+      toast("error", bi("পপ-আপ ব্লক হয়েছে — প্রিন্টের জন্য অনুমতি দিন", "Popup blocked — allow popups to print"));
+      return;
+    }
+    try {
+      const views = (
+        await Promise.all(selectedCards.map((c) => buildView(c)))
+      ).filter(Boolean) as CardView[];
+      startExport("print", views, "", win);
+      selection.clear();
+    } catch {
+      win.close();
       toast("error", bi("কার্ড তৈরি করা যায়নি", "Could not build cards"));
     }
   };
@@ -814,12 +840,27 @@ export function AdmitCardsPage({ mode = "super", institutionId }: AdmitCardsPage
             <div className={`flex items-center gap-3 px-5 py-3 rounded-md shadow-2xl ${isDark ? "bg-[#1a1a1c] border border-white/[0.1]" : "bg-white border border-zinc-200"}`}>
               <span className={`text-[11px] font-medium ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>
                 {selection.selectedCount} {bi("টি নির্বাচিত", "selected")}
+                {selection.selectedCount > 1 && (
+                  <span className={`ml-1.5 ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>
+                    ({Math.ceil(selection.selectedCount / 2)} {bi("পাতা · ২/পাতা", "pg · 2/pg")})
+                  </span>
+                )}
               </span>
               <button
                 onClick={handleBulkDownload}
                 className="flex items-center gap-2 px-4 py-2 rounded-md text-[11px] font-medium bg-brand-accent text-brand-accent-fg hover:opacity-90 transition-colors"
               >
                 <FileDown className="h-3.5 w-3.5" /> {bi("পিডিএফ ডাউনলোড", "Download PDF")}
+              </button>
+              <button
+                onClick={handleBulkPrint}
+                className={`flex items-center gap-2 px-3.5 py-2 rounded-md text-[11px] font-medium border transition-colors ${
+                  isDark
+                    ? "border-white/[0.12] text-zinc-200 hover:bg-white/[0.06]"
+                    : "border-zinc-300 text-zinc-700 hover:bg-zinc-50"
+                }`}
+              >
+                <Printer className="h-3.5 w-3.5" /> {bi("প্রিন্ট", "Print")}
               </button>
             </div>
           </div>
@@ -852,7 +893,7 @@ export function AdmitCardsPage({ mode = "super", institutionId }: AdmitCardsPage
                 <div
                   style={{
                     width: `calc(210mm * ${previewScale})`,
-                    height: `calc(297mm * ${previewScale})`,
+                    height: `calc(148.5mm * ${previewScale})`,
                     overflow: "hidden",
                     boxShadow: "0 6px 30px rgba(0,0,0,.35)",
                     background: "#fff",

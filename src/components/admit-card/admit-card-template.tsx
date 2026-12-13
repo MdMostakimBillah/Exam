@@ -118,14 +118,18 @@ export interface CardView {
   createdAt: string;
 }
 
+/** Half-A4 portrait card (210×148.5mm) — two admit cards per A4 sheet. */
+export const ADMIT_CARD_W_MM = 210;
+export const ADMIT_CARD_H_MM = 148.5;
+
 const rootStyle: React.CSSProperties = {
-  width: "210mm",
-  minHeight: "297mm",
+  width: `${ADMIT_CARD_W_MM}mm`,
+  minHeight: `${ADMIT_CARD_H_MM}mm`,
   background: "#ffffff",
   color: BLACK,
   fontFamily: FONT,
-  fontSize: "11px",
-  lineHeight: 1.4,
+  fontSize: "10px",
+  lineHeight: 1.3,
   overflow: "hidden",
   display: "flex",
   flexDirection: "column",
@@ -171,7 +175,7 @@ function Watermark({ brand }: { brand: BrandingSettings }) {
           left: "50%",
           transform: "translate(-50%, -50%)",
           zIndex: 0,
-          opacity: 0.12,
+          opacity: 0.11,
           pointerEvents: "none",
           userSelect: "none",
           lineHeight: 0,
@@ -183,9 +187,9 @@ function Watermark({ brand }: { brand: BrandingSettings }) {
           alt=""
           crossOrigin="anonymous"
           // maxWidth:none — Tailwind preflight's `img{max-width:100%}` would
-          // clamp this to the abs-wrapper's available width (~105mm) and the
-          // seal would never reach its full size.
-          style={{ width: "130mm", maxWidth: "none", height: "auto", display: "block" }}
+          // clamp this to the abs-wrapper's available width and the seal
+          // would never reach its full size.
+          style={{ width: "82mm", maxWidth: "none", height: "auto", display: "block" }}
         />
       </div>
     );
@@ -199,7 +203,7 @@ function Watermark({ brand }: { brand: BrandingSettings }) {
         left: "50%",
         transform: "translate(-50%, -50%)",
         zIndex: 0,
-        opacity: 0.12,
+        opacity: 0.11,
         textAlign: "center",
         pointerEvents: "none",
         whiteSpace: "nowrap",
@@ -208,20 +212,20 @@ function Watermark({ brand }: { brand: BrandingSettings }) {
     >
       <div
         style={{
-          fontSize: "90px",
+          fontSize: "54px",
           fontWeight: 700,
-          letterSpacing: "9px",
+          letterSpacing: "6px",
           lineHeight: 1,
-          border: `5px solid ${BLACK}`,
-          padding: "12px 22px 9px",
+          border: `4px solid ${BLACK}`,
+          padding: "8px 16px 6px",
         }}
       >
         {brand.brandShort || "BMA"}
       </div>
-      <div style={{ fontSize: "17px", fontWeight: 700, letterSpacing: "2px", marginTop: "8px" }}>
+      <div style={{ fontSize: "12px", fontWeight: 700, letterSpacing: "1.5px", marginTop: "6px" }}>
         {(brand.brandName || "Bangladesh Madrasah Association").toUpperCase()}
       </div>
-      <div style={{ fontSize: "14px", letterSpacing: "1.5px", marginTop: "4px" }}>
+      <div style={{ fontSize: "10px", letterSpacing: "1px", marginTop: "3px" }}>
         {brand.brandNameBn || "বাংলাদেশ মাদ্রাসা এসোসিয়েশন"}
       </div>
     </div>
@@ -354,14 +358,14 @@ function GridRow({
         <React.Fragment key={`${p.label}-${i}`}>
           <div
             style={{
-              width: "142px",
+              width: "122px",
               flexShrink: 0,
               boxSizing: "border-box",
-              padding: "4px 8px",
+              padding: "2.5px 7px",
               borderRight: CELL,
-              fontSize: "11px",
+              fontSize: "10px",
               fontWeight: 700,
-              lineHeight: 1.3,
+              lineHeight: 1.25,
               color: INK,
               display: "flex",
               alignItems: "center",
@@ -374,11 +378,11 @@ function GridRow({
               flex: 1,
               minWidth: 0,
               boxSizing: "border-box",
-              padding: "4px 8px",
+              padding: "2.5px 7px",
               borderRight: i < pairs.length - 1 ? CELL : undefined,
-              fontSize: "12px",
+              fontSize: "10.5px",
               fontWeight: 600,
-              lineHeight: 1.35,
+              lineHeight: 1.25,
               color: BLACK,
               wordBreak: "break-word",
               display: "flex",
@@ -395,11 +399,7 @@ function GridRow({
 
 /** One row of the subject table — two (code | name · time) pairs, rules #111.
  *  The subject's exam time ("10:00–13:00", from the routine) is pinned to the
- *  RIGHT corner of its name cell; blank when the subject has no routine slot.
- *  Time only (never a date, never wrapped) — it rides inside the existing row
- *  so the 297mm vertical budget is untouched.
- *  `dense` tightens vertical padding on very long subject lists (>6 pairs)
- *  so a 14-subject exam still fits the 297mm page at full size. */
+ *  RIGHT corner of its name cell; blank when the subject has no routine slot. */
 function SubjectRow({
   a,
   b,
@@ -411,9 +411,8 @@ function SubjectRow({
   last?: boolean;
   dense?: boolean;
 }) {
-  const pad = dense ? "4px 8px" : "5px 8px";
+  const pad = dense ? "2px 6px" : "2.5px 7px";
   const cellFor = (s?: CardSubject, right?: boolean) => {
-    // Routine slot: "10:00–13:00" — one side only falls back to that side.
     const time =
       s?.startTime && s?.endTime
         ? `${s.startTime}–${s.endTime}`
@@ -423,14 +422,14 @@ function SubjectRow({
         {/* code */}
         <div
           style={{
-            width: "68px",
+            width: "52px",
             flexShrink: 0,
             boxSizing: "border-box",
             padding: pad,
             borderRight: CELL,
-            fontSize: "12px",
+            fontSize: "10.5px",
             fontWeight: 700,
-            lineHeight: 1.3,
+            lineHeight: 1.25,
             color: BLACK,
             display: "flex",
             alignItems: "center",
@@ -446,10 +445,10 @@ function SubjectRow({
             flex: 1,
             minWidth: 0,
             boxSizing: "border-box",
-            padding: dense ? "4px 9px" : "5px 9px",
+            padding: dense ? "2px 7px" : "2.5px 8px",
             borderRight: right ? CELL : undefined,
-            fontSize: "11px",
-            lineHeight: 1.35,
+            fontSize: "10px",
+            lineHeight: 1.25,
             color: BLACK,
             display: "flex",
             alignItems: "center",
@@ -458,16 +457,14 @@ function SubjectRow({
           <span style={{ flex: 1, minWidth: 0, textAlign: "left", wordBreak: "break-word" }}>
             {s?.name || ""}
           </span>
-          {/* Exam time pinned to the right corner of the cell (marginLeft,
-              not gap — html2canvas 1.4.1 does not lay out flex gap). */}
           {time ? (
             <span
               style={{
-                fontSize: "10px",
+                fontSize: "9px",
                 lineHeight: 1.2,
                 color: MUTE,
                 whiteSpace: "nowrap",
-                marginLeft: "8px",
+                marginLeft: "6px",
               }}
             >
               {time}
@@ -483,7 +480,7 @@ function SubjectRow({
         display: "flex",
         alignItems: "stretch",
         boxSizing: "border-box",
-        minHeight: "26px",
+        minHeight: dense ? "17px" : "19px",
         borderBottom: last ? undefined : CELL,
       }}
     >
@@ -493,9 +490,8 @@ function SubjectRow({
   );
 }
 
-/** One half of the signature box: signature/seal image, a 170px rule and
- *  the caption (role + who signs). Footer bottom-aligns the image stack, so
- *  both halves keep their rules on the same line. */
+/** One half of the signature box: signature/seal image, a 145px rule and
+ *  the caption (role + who signs). */
 function SignatureSlot({
   image,
   title,
@@ -514,18 +510,18 @@ function SignatureSlot({
         flex: 1,
         minWidth: 0,
         boxSizing: "border-box",
-        padding: "7px 12px 8px",
+        padding: "4px 10px 4px",
         borderRight: divide ? CELL : undefined,
         textAlign: "center",
       }}
     >
       <div
         style={{
-          height: "32px",
+          height: "24px",
           display: "flex",
           alignItems: "flex-end",
           justifyContent: "center",
-          marginBottom: "3px",
+          marginBottom: "2px",
         }}
       >
         {image ? (
@@ -534,28 +530,28 @@ function SignatureSlot({
             src={image}
             alt=""
             crossOrigin="anonymous"
-            style={{ maxHeight: "32px", maxWidth: "170px", objectFit: "contain", display: "block" }}
+            style={{ maxHeight: "24px", maxWidth: "145px", objectFit: "contain", display: "block" }}
           />
         ) : null}
       </div>
-      <div style={{ width: "170px", maxWidth: "88%", borderTop: `1px solid ${INK}`, margin: "0 auto" }} />
+      <div style={{ width: "145px", maxWidth: "88%", borderTop: `1px solid ${INK}`, margin: "0 auto" }} />
       <div
         style={{
-          fontSize: "12px",
+          fontSize: "10px",
           fontWeight: 700,
           color: BLACK,
-          marginTop: "5px",
-          lineHeight: 1.3,
+          marginTop: "3px",
+          lineHeight: 1.25,
         }}
       >
         {title}
       </div>
       <div
         style={{
-          fontSize: "10px",
+          fontSize: "8.5px",
           color: MUTE,
-          marginTop: "2px",
-          lineHeight: 1.35,
+          marginTop: "1px",
+          lineHeight: 1.25,
           wordBreak: "break-word",
         }}
       >
@@ -565,11 +561,10 @@ function SignatureSlot({
   );
 }
 
-/** Flexible section gap: absorbs ALL free space (footer pins to the page
- *  bottom) but never collapses below 3mm, so sections never touch even
- *  when the worst-case content fills the 297mm page. */
+/** Flexible section gap: absorbs ALL free space (footer pins to the half-page
+ *  bottom) but never collapses below 1.5mm. */
 function Gap() {
-  return <div style={{ flex: "1 1 auto", minHeight: "3mm" }} />;
+  return <div style={{ flex: "1 1 auto", minHeight: "1.5mm" }} />;
 }
 
 export function AdmitCardTemplate({ view }: { view: CardView }) {
@@ -676,23 +671,21 @@ export function AdmitCardTemplate({ view }: { view: CardView }) {
       : [];
 
   const instructionItems = [...prepRules, ...hallRules, ...violationRules, ...noteLines];
-  /** Long custom notes (12+ lines) tighten the list so the footer still
-   *  lands inside 297mm — font size stays 10px, only leading/margins trim. */
-  const denseInstructions = instructionItems.length > 11;
-
-  // Masthead logo removed on request — the institution's name is set in type
-  // at the centre of the masthead and the photo box anchors the left edge.
+  const denseInstructions = instructionItems.length > 10;
+  const splitAt = Math.ceil(instructionItems.length / 2);
+  const leftInstructions = instructionItems.slice(0, splitAt);
+  const rightInstructions = instructionItems.slice(splitAt);
 
   return (
     <div lang={view.lang} className="admit-card-page" style={rootStyle}>
       <Watermark brand={brand} />
 
-      {/* ── 1. White masthead: photo | names | QR ─────────────────── */}
+      {/* ── 1. Compact masthead: photo | names + pill | QR ────────── */}
       <div
         style={{
           position: "relative",
           zIndex: 1,
-          padding: "4mm 11mm 0",
+          padding: "3.5mm 10mm 0",
           flexShrink: 0,
         }}
       >
@@ -703,13 +696,13 @@ export function AdmitCardTemplate({ view }: { view: CardView }) {
             justifyContent: "space-between",
           }}
         >
-          {/* Left: student photo box (logo removed on request) */}
+          {/* Left: student photo box */}
           <div style={{ display: "flex", alignItems: "center", flexShrink: 0 }}>
             <div
               style={{
                 boxSizing: "content-box",
-                width: "88px",
-                height: "112px",
+                width: "66px",
+                height: "84px",
                 border: RULE,
                 background: "#f4f4f5",
                 overflow: "hidden",
@@ -733,18 +726,18 @@ export function AdmitCardTemplate({ view }: { view: CardView }) {
                   }}
                 />
               ) : (
-                <span style={{ fontSize: "11px", color: MUTE }}>{L("Photo", "ছবি")}</span>
+                <span style={{ fontSize: "10px", color: MUTE }}>{L("Photo", "ছবি")}</span>
               )}
             </div>
           </div>
 
-          {/* Centre: association overline · institution · exam · period */}
+          {/* Centre: association overline · institution · exam · period · pill */}
           <div style={{ flex: 1, minWidth: 0, textAlign: "center", padding: "0 10px" }}>
             <div
               style={{
-                fontSize: "10px",
+                fontSize: "9px",
                 fontWeight: 700,
-                letterSpacing: "0.16em",
+                letterSpacing: "0.14em",
                 textTransform: "uppercase",
                 color: MUTE,
                 lineHeight: 1.2,
@@ -758,12 +751,12 @@ export function AdmitCardTemplate({ view }: { view: CardView }) {
             </div>
             <div
               style={{
-                fontSize: "21px",
+                fontSize: "16px",
                 fontWeight: 800,
                 color: BLACK,
                 lineHeight: 1.15,
                 letterSpacing: "0.2px",
-                marginTop: "3px",
+                marginTop: "2px",
                 wordBreak: "break-word",
               }}
             >
@@ -771,53 +764,51 @@ export function AdmitCardTemplate({ view }: { view: CardView }) {
             </div>
             <div
               style={{
-                fontSize: "12.5px",
+                fontSize: "11px",
                 fontWeight: 700,
                 color: INK,
-                lineHeight: 1.3,
-                marginTop: "4px",
+                lineHeight: 1.25,
+                marginTop: "2px",
                 wordBreak: "break-word",
               }}
             >
               {view.examName}
+              {view.examPeriod ? (
+                <span style={{ fontSize: "9.5px", fontWeight: 500, color: MUTE, marginLeft: "6px" }}>
+                  ({view.examPeriod})
+                </span>
+              ) : null}
             </div>
-            {view.examPeriod ? (
-              <div style={{ fontSize: "10.5px", color: MUTE, marginTop: "3px", lineHeight: 1.3 }}>
-                {view.examPeriod}
-              </div>
-            ) : null}
+            <div style={{ textAlign: "center", marginTop: "4px" }}>
+              <span
+                style={{
+                  display: "inline-block",
+                  border: `1.5px solid ${accentInk}`,
+                  borderRadius: "999px",
+                  padding: "2px 16px",
+                  fontSize: "9.5px",
+                  fontWeight: 800,
+                  letterSpacing: "0.12em",
+                  textTransform: "uppercase",
+                  color: BLACK,
+                  background: "#ffffff",
+                  lineHeight: 1.2,
+                  boxSizing: "border-box",
+                }}
+              >
+                {L("Admit Card", "প্রবেশপত্র")}
+              </span>
+            </div>
           </div>
 
-          {/* Right: verify QR (top-right, like NU) */}
+          {/* Right: verify QR */}
           <div style={{ flexShrink: 0 }}>
-            <QrBox dataUrl={view.qrDataUrl} size={84} />
+            <QrBox dataUrl={view.qrDataUrl} size={74} />
           </div>
-        </div>
-
-        {/* Centred "Admit Card" pill — bordered, never a filled band */}
-        <div style={{ textAlign: "center", marginTop: "8px" }}>
-          <span
-            style={{
-              display: "inline-block",
-              border: `1.5px solid ${accentInk}`,
-              borderRadius: "999px",
-              padding: "4px 20px",
-              fontSize: "12.5px",
-              fontWeight: 800,
-              letterSpacing: "0.12em",
-              textTransform: "uppercase",
-              color: BLACK,
-              background: "#ffffff",
-              lineHeight: 1.2,
-              boxSizing: "border-box",
-            }}
-          >
-            {L("Admit Card", "প্রবেশপত্র")}
-          </span>
         </div>
 
         {/* Thin accent rule closes the masthead */}
-        <div style={{ height: "2px", background: accentInk, marginTop: "8px" }} />
+        <div style={{ height: "1.5px", background: accentInk, marginTop: "5px" }} />
       </div>
 
       <Gap />
@@ -827,11 +818,9 @@ export function AdmitCardTemplate({ view }: { view: CardView }) {
         style={{
           position: "relative",
           zIndex: 1,
-          margin: "0 11mm",
+          margin: "0 10mm",
           border: RULE,
           boxSizing: "border-box",
-          // No white fill: the watermark must read continuously behind the
-          // whole card (text paints on top — z-index 1 keeps it legible).
           flexShrink: 0,
         }}
       >
@@ -847,7 +836,7 @@ export function AdmitCardTemplate({ view }: { view: CardView }) {
         style={{
           position: "relative",
           zIndex: 1,
-          margin: "0 11mm",
+          margin: "0 10mm",
           flexShrink: 0,
         }}
       >
@@ -856,17 +845,16 @@ export function AdmitCardTemplate({ view }: { view: CardView }) {
             border: RULE,
             borderRadius: 0,
             overflow: "hidden",
-            // Transparent so the seal watermark shows through the table.
             boxSizing: "border-box",
           }}
         >
           <div
             style={{
-              padding: "5px 9px",
+              padding: "3px 8px",
               background: SHADE,
               borderBottom: CELL,
               textAlign: "center",
-              fontSize: "11.5px",
+              fontSize: "10px",
               fontWeight: 800,
               letterSpacing: "0.04em",
               color: BLACK,
@@ -877,9 +865,9 @@ export function AdmitCardTemplate({ view }: { view: CardView }) {
           {view.subjects.length === 0 ? (
             <div
               style={{
-                padding: "14px",
+                padding: "8px",
                 textAlign: "center",
-                fontSize: "12px",
+                fontSize: "10px",
                 color: MUTE,
               }}
             >
@@ -892,7 +880,7 @@ export function AdmitCardTemplate({ view }: { view: CardView }) {
                 a={a}
                 b={b}
                 last={i === subjectRows.length - 1}
-                dense={subjectRows.length > 6}
+                dense={subjectRows.length > 4}
               />
             ))
           )}
@@ -906,11 +894,10 @@ export function AdmitCardTemplate({ view }: { view: CardView }) {
         style={{
           position: "relative",
           zIndex: 1,
-          margin: "0 11mm",
+          margin: "0 10mm",
           display: "flex",
           border: RULE,
           boxSizing: "border-box",
-          // Transparent — watermark reads through, signature rules stay #111.
           flexShrink: 0,
         }}
       >
@@ -932,67 +919,69 @@ export function AdmitCardTemplate({ view }: { view: CardView }) {
 
       <Gap />
 
-      {/* ── 5. Instructions (numbered) + verify column ─────────────── */}
+      {/* ── 5. Instructions (2-column compact numbered list) ───────── */}
       <div
         style={{
           position: "relative",
           zIndex: 1,
-          margin: "0 11mm",
+          margin: "0 10mm",
           flexShrink: 0,
         }}
       >
+        <div
+          style={{
+            fontSize: "10px",
+            fontWeight: 800,
+            color: BLACK,
+            letterSpacing: "0.02em",
+            marginBottom: "2px",
+          }}
+        >
+          {L("Instructions to Candidates", "পরীক্ষার্থীদের জন্য নির্দেশনা")}
+        </div>
         <div style={{ display: "flex", alignItems: "flex-start" }}>
-          <div style={{ flex: 1, minWidth: 0, paddingRight: "12px" }}>
-            <div
-              style={{
-                fontSize: "12px",
-                fontWeight: 800,
-                color: BLACK,
-                letterSpacing: "0.02em",
-                marginBottom: "5px",
-              }}
-            >
-              {L("Instructions to Candidates", "পরীক্ষার্থীদের জন্য নির্দেশনা")}
-            </div>
-            {instructionItems.map((t, i) => (
+          <div style={{ flex: 1, minWidth: 0, paddingRight: "10px" }}>
+            {leftInstructions.map((t, i) => (
               <div
                 key={i}
                 style={{
                   display: "flex",
-                  fontSize: "10px",
-                  lineHeight: denseInstructions ? 1.3 : 1.4,
+                  fontSize: "8.5px",
+                  lineHeight: denseInstructions ? 1.2 : 1.28,
                   color: INK,
-                  marginBottom: denseInstructions ? "1px" : "1.5px",
+                  marginBottom: "1px",
                   wordBreak: "break-word",
                 }}
               >
-                <span style={{ width: "22px", flexShrink: 0, fontWeight: 700, color: numInk }}>
+                <span style={{ width: "16px", flexShrink: 0, fontWeight: 700, color: numInk }}>
                   {listNumber(i, bn)}
                 </span>
                 <span style={{ flex: 1, minWidth: 0 }}>{t}</span>
               </div>
             ))}
           </div>
-          {/* Right: verify QR + controller + date (NU bottom-right) */}
-          <div style={{ width: "130px", flexShrink: 0, textAlign: "center", paddingTop: "2px" }}>
-            <QrBox dataUrl={view.qrDataUrl} size={84} />
-            <div
-              style={{
-                fontSize: "9.5px",
-                fontWeight: 800,
-                letterSpacing: "0.08em",
-                textTransform: "uppercase",
-                color: BLACK,
-                marginTop: "6px",
-                lineHeight: 1.3,
-              }}
-            >
-              {L("Controller of Examinations", "পরীক্ষা নিয়ন্ত্রক")}
+          {rightInstructions.length > 0 && (
+            <div style={{ flex: 1, minWidth: 0, paddingLeft: "10px" }}>
+              {rightInstructions.map((t, i) => (
+                <div
+                  key={splitAt + i}
+                  style={{
+                    display: "flex",
+                    fontSize: "8.5px",
+                    lineHeight: denseInstructions ? 1.2 : 1.28,
+                    color: INK,
+                    marginBottom: "1px",
+                    wordBreak: "break-word",
+                  }}
+                >
+                  <span style={{ width: "16px", flexShrink: 0, fontWeight: 700, color: numInk }}>
+                    {listNumber(splitAt + i, bn)}
+                  </span>
+                  <span style={{ flex: 1, minWidth: 0 }}>{t}</span>
+                </div>
+              ))}
             </div>
-            <div style={{ fontSize: "9.5px", color: MUTE, marginTop: "2px" }}>
-              {formatStamp(view.createdAt, bn)}
-            </div>
-          </div>
+          )}
         </div>
       </div>
 
@@ -1003,28 +992,40 @@ export function AdmitCardTemplate({ view }: { view: CardView }) {
         style={{
           position: "relative",
           zIndex: 1,
-          margin: "0 11mm",
-          padding: "3mm 0 5mm",
+          margin: "0 10mm",
+          padding: "0 0 3.5mm",
           flexShrink: 0,
         }}
       >
-        <div style={{ fontSize: "11.5px", fontWeight: 800, color: BLACK }}>
-          {L("ID No", "আইডি নং")}: {view.registrationNumber || view.key.slice(0, 8)}
-        </div>
-        <div style={{ fontSize: "10px", color: INK, marginTop: "3px", lineHeight: 1.4 }}>
-          {L(
-            "Note: This document contains the digital signature of the Controller of Examinations.",
-            "নোট: এই নথিতে পরীক্ষা নিয়ন্ত্রকের ডিজিটাল স্বাক্ষর অন্তর্ভুক্ত।"
-          )}
-        </div>
-        <div style={{ borderTop: `1px solid ${INK}`, margin: "7px 0 5px" }} />
+        <div style={{ borderTop: `1px solid ${INK}`, marginBottom: "3px" }} />
         <div
           style={{
             display: "flex",
             justifyContent: "space-between",
-            fontSize: "9.5px",
+            alignItems: "baseline",
+          }}
+        >
+          <div style={{ fontSize: "10px", fontWeight: 800, color: BLACK }}>
+            {L("ID No", "আইডি নং")}: {view.registrationNumber || view.key.slice(0, 8)}
+            <span style={{ fontSize: "8.5px", fontWeight: 400, color: INK, marginLeft: "10px" }}>
+              {L(
+                "Note: Digital signature of the Controller of Examinations.",
+                "নোট: পরীক্ষা নিয়ন্ত্রকের ডিজিটাল স্বাক্ষর অন্তর্ভুক্ত।"
+              )}
+            </span>
+          </div>
+          <span style={{ fontSize: "8.5px", color: MUTE }}>
+            {formatStamp(view.createdAt, bn)}
+          </span>
+        </div>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            fontSize: "8.5px",
             color: MUTE,
-            lineHeight: 1.4,
+            lineHeight: 1.3,
+            marginTop: "1.5px",
           }}
         >
           <span>
