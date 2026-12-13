@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { Table, TableBody, TableCell, TableHeader, TableRow, TableHead } from "@/components/ui/table";
 import { TableCheckbox } from "@/components/ui/table-checkbox";
+import { Pagination } from "@/components/ui/pagination";
 import { useTableSelection } from "@/hooks/use-table-selection";
 import { Select } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
@@ -16,9 +17,10 @@ import { useExams } from "@/lib/storage/exams";
 import { useClasses } from "@/lib/storage/classes";
 import { useCurrentSession } from "@/lib/storage/sessions";
 import { useAllRegistrations, normalizeRegistrationStatus } from "@/lib/storage/registrations";
-import { useStudentsByClass, fetchStudentById } from "@/lib/storage/students";
+import { useStudentsByClass, fetchStudentById, fetchStudentsByIds } from "@/lib/storage/students";
 import { useExamCenters } from "@/lib/storage/exam-centers";
 import { useInstitutions } from "@/lib/storage/institutions";
+import { useBranding, BRANDING_DEFAULTS, type BrandingSettings } from "@/lib/storage/branding";
 import { formatDate } from "@/lib/storage/storage";
 import {
   AdmitCardTemplate,
@@ -26,11 +28,12 @@ import {
   CardSubject,
 } from "@/components/admit-card/admit-card-template";
 import {
-  exportAdmitCardsPdf,
   waitForImages,
   openPrintWindow,
   printAdmitCards,
+  yieldToBrowser,
 } from "@/lib/pdf/admit-card-pdf";
+import { exportAdmitCardViewsPdf } from "@/lib/pdf/admit-card-canvas";
 import {
   FileCheck,
   Download,
@@ -41,14 +44,29 @@ import {
   Search,
   Sparkles,
   Loader2,
+  CheckCircle2,
+  XCircle,
+  X,
 } from "lucide-react";
-import type { AdmitCard } from "@/lib/types";
+import type { AdmitCard, Student } from "@/lib/types";
+
+const MAX_BULK_DOWNLOAD = 20;
+const DEFAULT_PAGE_SIZE = 20;
 
 type Staging = {
   views: CardView[];
+  win: Window;
+};
+
+type ExportProgress = {
   action: "pdf" | "print";
-  filename: string;
-  win?: Window | null;
+  phase: "preparing" | "rendering" | "saving" | "completed" | "error";
+  percent: number;
+  completed: number;
+  total: number;
+  currentPage: number;
+  totalPages: number;
+  message: string;
 };
 
 export interface AdmitCardsPageProps {
@@ -77,8 +95,10 @@ export function AdmitCardsPage({ mode = "super", institutionId }: AdmitCardsPage
   const [examId, setExamId] = useState("");
   const [className, setClassName] = useState("");
   const [search, setSearch] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [preview, setPreview] = useState<CardView | null>(null);
-  const lang = isBn ? "bn" : "en";
+  const lang: "en" | "bn" = isBn ? "bn" : "en";
   /** Preview modal: fit the WHOLE A4 card into the visible body (no scrolling). */
   const previewBodyRef = useRef<HTMLDivElement>(null);
   const [previewScale, setPreviewScale] = useState(0.6);
@@ -88,7 +108,20 @@ export function AdmitCardsPage({ mode = "super", institutionId }: AdmitCardsPage
   const [previewFit, setPreviewFit] = useState(1);
   const [staging, setStaging] = useState<Staging | null>(null);
   const stagingRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const pdfAbortRef = useRef<AbortController | null>(null);
+  const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null);
+  const isExporting = Boolean(
+    exportProgress &&
+      exportProgress.phase !== "completed" &&
+      exportProgress.phase !== "error"
+  );
   const generateMutation = useGenerateAdmitCards();
+
+  useEffect(() => {
+    return () => {
+      pdfAbortRef.current?.abort();
+    };
+  }, []);
 
   const { data: currentSession } = useCurrentSession();
   const sessionId = currentSession?.id;
@@ -108,6 +141,8 @@ export function AdmitCardsPage({ mode = "super", institutionId }: AdmitCardsPage
   const { data: registrations = [] } = useAllRegistrations(sessionId, isSuper);
   const { data: centers = [] } = useExamCenters(sessionId, 1, 100);
   const { data: institutions = [] } = useInstitutions();
+  const { data: brandData } = useBranding();
+  const brand: BrandingSettings = { ...BRANDING_DEFAULTS, ...(brandData ?? {}) };
   const {
     data: students = [],
     error: studentsError,
@@ -151,13 +186,65 @@ export function AdmitCardsPage({ mode = "super", institutionId }: AdmitCardsPage
     });
   }, [cards, exam, className, search]);
 
+  const totalPages = Math.max(1, Math.ceil(filteredCards.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedCards = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredCards.slice(start, start + pageSize);
+  }, [filteredCards, safePage, pageSize]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, pageSize]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+    selection.clear();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [examId, className]);
+
   const missingRolls =
     className && !studentsLoading && !studentsError
       ? eligible.filter((r) => !studentsById.get(r.studentId)?.examRoll).length
       : 0;
 
-  const selection = useTableSelection(filteredCards);
-  const selectedCards = filteredCards.filter((c) => selection.isSelected(c.id));
+  const selection = useTableSelection(paginatedCards);
+  const selectedCards = useMemo(
+    () => filteredCards.filter((c) => selection.isSelected(c.id)),
+    [filteredCards, selection]
+  );
+
+  const handleToggleRow = (id: string) => {
+    if (!selection.isSelected(id) && selection.selectedCount >= MAX_BULK_DOWNLOAD) {
+      toast(
+        "warning",
+        bi(
+          `একবারে সর্বোচ্চ ${MAX_BULK_DOWNLOAD} জন শিক্ষার্থীর প্রবেশপত্র ডাউনলোড করা যাবে`,
+          `Maximum ${MAX_BULK_DOWNLOAD} students can be selected at a time`
+        )
+      );
+      return;
+    }
+    selection.toggle(id);
+  };
+
+  const handleToggleAllPage = () => {
+    if (selection.allSelected) {
+      selection.toggleAll();
+      return;
+    }
+    if (paginatedCards.length > MAX_BULK_DOWNLOAD) {
+      toast(
+        "warning",
+        bi(
+          `একবারে সর্বোচ্চ ${MAX_BULK_DOWNLOAD} জন শিক্ষার্থীর প্রবেশপত্র ডাউনলোড করা যাবে`,
+          `Maximum ${MAX_BULK_DOWNLOAD} students can be selected at a time`
+        )
+      );
+      return;
+    }
+    selection.toggleAll();
+  };
 
   // Oldest center first → stable "(001)" numbering in the card
   const sortedCenters = useMemo(
@@ -166,7 +253,11 @@ export function AdmitCardsPage({ mode = "super", institutionId }: AdmitCardsPage
   );
 
   // ── Assemble everything a card needs, on demand ──────────────────────
-  const buildView = async (card: AdmitCard): Promise<CardView | null> => {
+  const assembleCardView = (
+    card: AdmitCard,
+    student: Student | undefined,
+    qrDataUrl: string
+  ): CardView => {
     const cardExam = exams.find((e) => e.name === card.examName);
     const classId =
       classes.find((c) => c.name === card.className)?.id || "";
@@ -204,9 +295,6 @@ export function AdmitCardsPage({ mode = "super", institutionId }: AdmitCardsPage
       });
     }
 
-    const student = await fetchStudentById(card.studentId).catch(
-      () => undefined
-    );
     const inst =
       (student && institutions.find((i) => i.id === student.institutionId)) ||
       institutions.find((i) => i.name === card.institutionName);
@@ -216,24 +304,6 @@ export function AdmitCardsPage({ mode = "super", institutionId }: AdmitCardsPage
         (c.address ? `${c.name} – ${c.address}` : c.name) === card.examCenter ||
         c.name === card.examCenter
     );
-
-    const origin = typeof window !== "undefined" ? window.location.origin : "";
-    const qrText = card.qrCode?.startsWith("/")
-      ? `${origin}${card.qrCode}`
-      : card.qrCode || `${origin}/result?reg=${card.registrationNumber}`;
-    let qrDataUrl = "";
-    try {
-      // qrcode (~60 kB) is only needed once the user actually exports —
-      // loaded on demand so it stays out of the initial page bundle.
-      const { default: QRCode } = await import("qrcode");
-      qrDataUrl = await QRCode.toDataURL(qrText, {
-        margin: 1,
-        width: 256,
-        color: { dark: "#000000", light: "#ffffff" },
-      });
-    } catch {
-      qrDataUrl = "";
-    }
 
     // Exam period for the card's "Exam Period" field (start – end, or single date)
     const periodParts = [
@@ -284,21 +354,185 @@ export function AdmitCardsPage({ mode = "super", institutionId }: AdmitCardsPage
         centerIdx >= 0 ? String(centerIdx + 1).padStart(3, "0") : "",
       subjects,
       qrDataUrl,
+      qrText: (() => {
+        const origin = typeof window !== "undefined" ? window.location.origin : "";
+        return card.qrCode?.startsWith("/")
+          ? `${origin}${card.qrCode}`
+          : card.qrCode || `${origin}/result?reg=${card.registrationNumber}`;
+      })(),
       instructions: card.instructions || DEFAULT_INSTRUCTIONS,
       createdAt: card.createdAt,
     };
   };
 
-  // ── Export orchestration (staging container renders the cards first) ──
-  const startExport = (
+  const makeQrDataUrl = async (
+    QRCode: { toDataURL: (text: string, opts: any) => Promise<string> },
+    card: AdmitCard
+  ): Promise<string> => {
+    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    const qrText = card.qrCode?.startsWith("/")
+      ? `${origin}${card.qrCode}`
+      : card.qrCode || `${origin}/result?reg=${card.registrationNumber}`;
+    try {
+      return await QRCode.toDataURL(qrText, {
+        margin: 1,
+        width: 256,
+        color: { dark: "#000000", light: "#ffffff" },
+      });
+    } catch {
+      return "";
+    }
+  };
+
+  const buildView = async (card: AdmitCard): Promise<CardView | null> => {
+    const [student, { default: QRCode }] = await Promise.all([
+      fetchStudentById(card.studentId).catch(() => undefined),
+      import("qrcode"),
+    ]);
+    const qrDataUrl = await makeQrDataUrl(QRCode, card);
+    return assembleCardView(card, student, qrDataUrl);
+  };
+
+  /** Non-blocking bulk assembler for 200+ students: batch-fetches metadata +
+   *  Sharp-resized photos once, then assembles views in chunks while yielding.
+   *  When `skipQrDataUrl` is true (fast Canvas PDF), QR modules are drawn
+   *  directly from `qrText` — skipping 200 async PNG conversions! */
+  const buildViewsBulk = async (
+    targetCards: AdmitCard[],
+    onProgress?: (done: number, total: number) => void,
+    signal?: AbortSignal,
+    skipQrDataUrl = false
+  ): Promise<CardView[]> => {
+    const [studentMap, QRCodeMod] = await Promise.all([
+      fetchStudentsByIds(targetCards.map((c) => c.studentId)),
+      skipQrDataUrl ? Promise.resolve(null) : import("qrcode"),
+    ]);
+    if (signal?.aborted) throw new DOMException("Export cancelled", "AbortError");
+
+    const views: CardView[] = [];
+    const CHUNK = 40;
+    for (let i = 0; i < targetCards.length; i += CHUNK) {
+      if (signal?.aborted) throw new DOMException("Export cancelled", "AbortError");
+      const chunk = targetCards.slice(i, i + CHUNK);
+      const chunkViews = skipQrDataUrl
+        ? chunk.map((card) => assembleCardView(card, studentMap.get(card.studentId), ""))
+        : await Promise.all(
+            chunk.map(async (card) => {
+              const qrDataUrl = await makeQrDataUrl(QRCodeMod!.default, card);
+              return assembleCardView(card, studentMap.get(card.studentId), qrDataUrl);
+            })
+          );
+      views.push(...chunkViews);
+      onProgress?.(views.length, targetCards.length);
+      await yieldToBrowser();
+    }
+    return views;
+  };
+
+  // ── Export orchestration ─────────────────────────────────────────────
+  const handleCancelExport = () => {
+    pdfAbortRef.current?.abort();
+    pdfAbortRef.current = null;
+    stagingRefs.current.clear();
+    setStaging(null);
+    setExportProgress(null);
+    toast("info", bi("পিডিএফ তৈরি বাতিল করা হয়েছে", "Export cancelled"));
+  };
+
+  const startExport = async (
     action: "pdf" | "print",
     views: CardView[],
     filename: string,
-    existingWin?: Window | null
+    existingWin?: Window | null,
+    existingAbort?: AbortController | null
   ) => {
     if (views.length === 0) return;
+
+    if (action === "pdf") {
+      const total = views.length;
+      const totalPages = Math.ceil(total / 2);
+      const controller = existingAbort ?? new AbortController();
+      pdfAbortRef.current = controller;
+
+      setExportProgress({
+        action: "pdf",
+        phase: "rendering",
+        percent: 15,
+        completed: 0,
+        total,
+        currentPage: 0,
+        totalPages,
+        message: bi(
+          `পিডিএফ তৈরি হচ্ছে: ০ / ${total} কার্ড...`,
+          `Generating PDF: 0 / ${total} card(s)...`
+        ),
+      });
+
+      try {
+        const localizedViews = views.map((v) => ({ ...v, lang }));
+        await exportAdmitCardViewsPdf(localizedViews, brand, filename, {
+          signal: controller.signal,
+          onProgress: (completed, tot, currentPage, totPages) => {
+            if (controller.signal.aborted) return;
+            const percent = Math.min(97, 15 + Math.round((completed / tot) * 82));
+            setExportProgress({
+              action: "pdf",
+              phase: completed >= tot ? "saving" : "rendering",
+              percent,
+              completed,
+              total: tot,
+              currentPage,
+              totalPages: totPages,
+              message:
+                completed >= tot
+                  ? bi("পিডিএফ ফাইল সংরক্ষণ ও ডাউনলোড হচ্ছে...", "Finalizing PDF & starting download...")
+                  : bi(
+                      `পিডিএফ তৈরি হচ্ছে: ${completed} / ${tot} কার্ড (পাতা ${currentPage} / ${totPages})`,
+                      `Generating PDF: ${completed} / ${tot} card(s) (Page ${currentPage} / ${totPages})`
+                    ),
+            });
+          },
+        });
+        if (controller.signal.aborted) return;
+        pdfAbortRef.current = null;
+        setExportProgress({
+          action: "pdf",
+          phase: "completed",
+          percent: 100,
+          completed: total,
+          total,
+          currentPage: totalPages,
+          totalPages,
+          message: bi(
+            `${total} টি প্রবেশপত্র (${totalPages} পাতা) ডাউনলোড সম্পন্ন হয়েছে!`,
+            `${total} admit card(s) (${totalPages} page${totalPages > 1 ? "s" : ""}) downloaded!`
+          ),
+        });
+        toast("success", bi("পিডিএফ ডাউনলোড সম্পন্ন হয়েছে", "PDF download complete"));
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        pdfAbortRef.current = null;
+        const msg =
+          err instanceof Error
+            ? bi(`এক্সপোর্ট ব্যর্থ: ${err.message}`, `Export failed: ${err.message}`)
+            : bi("এক্সপোর্ট ব্যর্থ", "Export failed");
+        toast("error", msg);
+        setExportProgress({
+          action: "pdf",
+          phase: "error",
+          percent: 0,
+          completed: 0,
+          total,
+          currentPage: 0,
+          totalPages,
+          message: msg,
+        });
+      }
+      return;
+    }
+
     let win: Window | null = existingWin ?? null;
-    if (action === "print" && !win) {
+    if (!win) {
       win = openPrintWindow(); // must happen inside the click gesture
       if (!win) {
         toast("error", bi("পপ-আপ ব্লক হয়েছে — প্রিন্টের জন্য অনুমতি দিন", "Popup blocked — allow popups to print"));
@@ -306,17 +540,7 @@ export function AdmitCardsPage({ mode = "super", institutionId }: AdmitCardsPage
       }
     }
     stagingRefs.current.clear();
-    setStaging({ views, action, filename, win });
-    if (action === "pdf") {
-      const pages = Math.ceil(views.length / 2);
-      toast(
-        "info",
-        bi(
-          `${views.length} টি কার্ড (${pages} পাতা, প্রতি পাতায় ২টি) পিডিএফ তৈরি হচ্ছে...`,
-          `Preparing PDF for ${views.length} card(s) (${pages} page${pages > 1 ? "s" : ""}, 2 per page)...`
-        )
-      );
-    }
+    setStaging({ views, win });
   };
 
   useEffect(() => {
@@ -326,34 +550,39 @@ export function AdmitCardsPage({ mode = "super", institutionId }: AdmitCardsPage
       .filter(Boolean) as HTMLElement[];
     if (els.length !== staging.views.length) return; // refs not attached yet
 
-    let cancelled = false;
+    let effectStale = false;
     (async () => {
       try {
         await waitForImages(els);
-        if (cancelled) return;
-        if (staging.action === "pdf") {
-          await exportAdmitCardsPdf(els, staging.filename, { cardsPerPage: 2 });
-          toast("success", bi("পিডিএফ ডাউনলোড হয়েছে", "PDF downloaded"));
-        } else if (staging.win) {
-          await printAdmitCards(staging.win, els, { cardsPerPage: 2 });
-        }
+        if (effectStale) return;
+        await printAdmitCards(staging.win, els, { cardsPerPage: 2 });
+        setStaging(null);
+        setExportProgress(null);
       } catch (err) {
-        toast(
-          "error",
+        const msg =
           err instanceof Error
             ? bi(`এক্সপোর্ট ব্যর্থ: ${err.message}`, `Export failed: ${err.message}`)
-            : bi("এক্সপোর্ট ব্যর্থ", "Export failed")
-        );
+            : bi("এক্সপোর্ট ব্যর্থ", "Export failed");
+        toast("error", msg);
         staging.win?.close?.();
-      } finally {
-        if (!cancelled) setStaging(null);
+        setStaging(null);
+        setExportProgress(null);
       }
     })();
+
     return () => {
-      cancelled = true;
+      effectStale = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [staging, toast]);
+
+  useEffect(() => {
+    if (exportProgress?.phase !== "completed") return;
+    const timer = window.setTimeout(() => {
+      setExportProgress((prev) => (prev?.phase === "completed" ? null : prev));
+    }, 6000);
+    return () => window.clearTimeout(timer);
+  }, [exportProgress?.phase]);
 
   // Keep the preview card fully visible: scale = min(fit-width, fit-height) — portrait.
   useEffect(() => {
@@ -397,12 +626,15 @@ export function AdmitCardsPage({ mode = "super", institutionId }: AdmitCardsPage
   const handlePreview = (card: AdmitCard) =>
     withView(card, (v) => setPreview(v));
 
-  const handleDownloadOne = (card: AdmitCard) =>
+  const handleDownloadOne = (card: AdmitCard) => {
+    if (isExporting) return;
     withView(card, (v) =>
       startExport("pdf", [v], `admit-card-${v.registrationNumber || v.key}.pdf`)
     );
+  };
 
   const handlePrintOne = (card: AdmitCard) => {
+    if (isExporting) return;
     const win = openPrintWindow(); // synchronous, inside the click gesture
     if (!win) {
       toast("error", bi("পপ-আপ ব্লক হয়েছে — প্রিন্টের জন্য অনুমতি দিন", "Popup blocked — allow popups to print"));
@@ -412,38 +644,146 @@ export function AdmitCardsPage({ mode = "super", institutionId }: AdmitCardsPage
   };
 
   const handleBulkDownload = async () => {
-    if (selectedCards.length === 0) return;
+    if (selectedCards.length === 0 || isExporting) return;
+    if (selectedCards.length > MAX_BULK_DOWNLOAD) {
+      toast(
+        "warning",
+        bi(
+          `একবারে সর্বোচ্চ ${MAX_BULK_DOWNLOAD} জন শিক্ষার্থীর প্রবেশপত্র ডাউনলোড করা যাবে`,
+          `Maximum ${MAX_BULK_DOWNLOAD} students can be downloaded at a time`
+        )
+      );
+      return;
+    }
+    const total = selectedCards.length;
+    const totalPages = Math.ceil(total / 2);
+    const controller = new AbortController();
+    pdfAbortRef.current = controller;
+
+    setExportProgress({
+      action: "pdf",
+      phase: "preparing",
+      percent: 2,
+      completed: 0,
+      total,
+      currentPage: 0,
+      totalPages,
+      message: bi(
+        `শিক্ষার্থীর তথ্য ও ছবি লোড হচ্ছে (০ / ${total})...`,
+        `Loading student data & photos (0 / ${total})...`
+      ),
+    });
+
     try {
-      const views = (
-        await Promise.all(selectedCards.map((c) => buildView(c)))
-      ).filter(Boolean) as CardView[];
+      const views = await buildViewsBulk(
+        selectedCards,
+        (done, tot) => {
+          setExportProgress({
+            action: "pdf",
+            phase: "preparing",
+            percent: Math.min(14, 2 + Math.round((done / tot) * 12)),
+            completed: done,
+            total: tot,
+            currentPage: 0,
+            totalPages,
+            message: bi(
+              `প্রবেশপত্র প্রস্তুত হচ্ছে (${done} / ${tot})...`,
+              `Preparing admit card data (${done} / ${tot})...`
+            ),
+          });
+        },
+        controller.signal,
+        true
+      );
+      if (controller.signal.aborted) return;
       const name = `admit-cards-${exam?.code || "all"}-${views.length}.pdf`.replace(
         /[^\w.-]+/g,
         "-"
       );
-      startExport("pdf", views, name);
       selection.clear();
-    } catch {
-      toast("error", bi("কার্ড তৈরি করা যায়নি", "Could not build cards"));
+      await startExport("pdf", views, name, null, controller);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      const msg = bi("কার্ড তৈরি করা যায়নি", "Could not build cards");
+      toast("error", msg);
+      setExportProgress({
+        action: "pdf",
+        phase: "error",
+        percent: 0,
+        completed: 0,
+        total,
+        currentPage: 0,
+        totalPages,
+        message: msg,
+      });
     }
   };
 
   const handleBulkPrint = async () => {
-    if (selectedCards.length === 0) return;
+    if (selectedCards.length === 0 || isExporting) return;
+    if (selectedCards.length > MAX_BULK_DOWNLOAD) {
+      toast(
+        "warning",
+        bi(
+          `একবারে সর্বোচ্চ ${MAX_BULK_DOWNLOAD} জন শিক্ষার্থীর প্রবেশপত্র প্রিন্ট করা যাবে`,
+          `Maximum ${MAX_BULK_DOWNLOAD} students can be printed at a time`
+        )
+      );
+      return;
+    }
     const win = openPrintWindow(); // synchronous, inside the click gesture
     if (!win) {
       toast("error", bi("পপ-আপ ব্লক হয়েছে — প্রিন্টের জন্য অনুমতি দিন", "Popup blocked — allow popups to print"));
       return;
     }
+    const total = selectedCards.length;
+    const totalPages = Math.ceil(total / 2);
+    const controller = new AbortController();
+    pdfAbortRef.current = controller;
+    setExportProgress({
+      action: "print",
+      phase: "preparing",
+      percent: 10,
+      completed: 0,
+      total,
+      currentPage: 0,
+      totalPages,
+      message: bi(
+        `প্রিন্টের জন্য প্রস্তুত হচ্ছে (${total} কার্ড)...`,
+        `Preparing print sheet (${total} cards)...`
+      ),
+    });
     try {
-      const views = (
-        await Promise.all(selectedCards.map((c) => buildView(c)))
-      ).filter(Boolean) as CardView[];
-      startExport("print", views, "", win);
+      const views = await buildViewsBulk(
+        selectedCards,
+        (done, tot) => {
+          setExportProgress({
+            action: "print",
+            phase: "preparing",
+            percent: Math.min(90, 10 + Math.round((done / tot) * 80)),
+            completed: done,
+            total: tot,
+            currentPage: Math.ceil(done / 2),
+            totalPages,
+            message: bi(
+              `প্রিন্ট প্রস্তুত হচ্ছে (${done} / ${tot})...`,
+              `Preparing print cards (${done} / ${tot})...`
+            ),
+          });
+        },
+        controller.signal
+      );
+      if (controller.signal.aborted) {
+        win.close();
+        return;
+      }
       selection.clear();
-    } catch {
+      await startExport("print", views, "", win, controller);
+    } catch (err) {
       win.close();
+      if (err instanceof DOMException && err.name === "AbortError") return;
       toast("error", bi("কার্ড তৈরি করা যায়নি", "Could not build cards"));
+      setExportProgress(null);
     }
   };
 
@@ -739,7 +1079,10 @@ export function AdmitCardsPage({ mode = "super", institutionId }: AdmitCardsPage
                 <span className={`text-[11px] ${subtext}`}>({filteredCards.length})</span>
               </div>
               <span className={`text-[11px] hidden sm:block ${subtext}`}>
-                {bi("প্রিভিউর জন্য Eye চাপুন — বা একাধিক নির্বাচন করে পিডিএফ নিন", "Press Eye to preview — or select many for one PDF")}
+                {bi(
+                  `প্রিভিউর জন্য Eye চাপুন — বা সর্বোচ্চ ${MAX_BULK_DOWNLOAD} জন নির্বাচন করে পিডিএফ নিন`,
+                  `Press Eye to preview — or select up to ${MAX_BULK_DOWNLOAD} students for one PDF`
+                )}
               </span>
             </div>
           </div>
@@ -753,85 +1096,110 @@ export function AdmitCardsPage({ mode = "super", institutionId }: AdmitCardsPage
               <p className={`text-xs mt-1 text-center ${subtext}`}>{emptySub}</p>
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow className={isDark ? "border-white/[0.04] hover:bg-transparent" : "border-zinc-100 hover:bg-transparent"}>
-                  <TableHead className="w-10">
-                    <TableCheckbox
-                      checked={selection.allSelected}
-                      indeterminate={selection.someSelected}
-                      onChange={selection.toggleAll}
-                    />
-                  </TableHead>
-                  <TableHead className={headCls}>{bi("শিক্ষার্থী", "Student")}</TableHead>
-                  <TableHead className={cn(headCls, "hidden md:table-cell")}>{bi("রেজি নং", "Reg No")}</TableHead>
-                  <TableHead className={cn(headCls, "hidden lg:table-cell")}>{bi("পরীক্ষা", "Exam")}</TableHead>
-                  <TableHead className={headCls}>{bi("শ্রেণী", "Class")}</TableHead>
-                  <TableHead className={headCls}>{bi("রোল", "Roll")}</TableHead>
-                  <TableHead className={cn(headCls, "hidden xl:table-cell")}>{bi("কেন্দ্র", "Center")}</TableHead>
-                  <TableHead className={cn(headCls, "hidden lg:table-cell")}>{bi("তারিখ", "Date")}</TableHead>
-                  <TableHead className={cn(headCls, "text-right")}>{bi("অ্যাকশন", "Actions")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredCards.map((c) => (
-                  <TableRow key={c.id}>
-                    <TableCell>
+            <>
+              <Table>
+                <TableHeader>
+                  <TableRow className={isDark ? "border-white/[0.04] hover:bg-transparent" : "border-zinc-100 hover:bg-transparent"}>
+                    <TableHead className="w-10">
                       <TableCheckbox
-                        checked={selection.isSelected(c.id)}
-                        onChange={() => selection.toggle(c.id)}
+                        checked={selection.allSelected}
+                        indeterminate={selection.someSelected}
+                        onChange={handleToggleAllPage}
                       />
-                    </TableCell>
-                    <TableCell className={`font-medium ${isDark ? "text-zinc-100" : "text-zinc-800"}`}>
-                      {c.studentName}
-                    </TableCell>
-                    <TableCell className="hidden md:table-cell font-mono text-xs">
-                      {c.registrationNumber}
-                    </TableCell>
-                    <TableCell className={`hidden lg:table-cell max-w-[170px] truncate text-xs ${subtext}`}>
-                      {c.examName}
-                    </TableCell>
-                    <TableCell className="text-xs">{c.className}</TableCell>
-                    <TableCell>
-                      <span className={`inline-block border px-2 py-0.5 text-xs font-bold font-mono ${isDark ? "border-white/15" : "border-zinc-300"}`}>
-                        {c.roll}
-                      </span>
-                    </TableCell>
-                    <TableCell className={`hidden xl:table-cell max-w-[170px] truncate text-xs ${subtext}`}>
-                      {c.examCenter}
-                    </TableCell>
-                    <TableCell className={`hidden lg:table-cell text-xs ${subtext}`}>
-                      {formatDate(c.examDate)}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex items-center justify-end space-x-1">
-                        <button
-                          className={actionBtn}
-                          title={bi("প্রিভিউ", "Preview")}
-                          onClick={() => handlePreview(c)}
-                        >
-                          <Eye className="h-4 w-4" />
-                        </button>
-                        <button
-                          className={actionBtn}
-                          title="Download PDF"
-                          onClick={() => handleDownloadOne(c)}
-                        >
-                          <Download className="h-4 w-4" />
-                        </button>
-                        <button
-                          className={actionBtn}
-                          title={bi("প্রিন্ট", "Print")}
-                          onClick={() => handlePrintOne(c)}
-                        >
-                          <Printer className="h-4 w-4" />
-                        </button>
-                      </div>
-                    </TableCell>
+                    </TableHead>
+                    <TableHead className={headCls}>{bi("শিক্ষার্থী", "Student")}</TableHead>
+                    <TableHead className={cn(headCls, "hidden md:table-cell")}>{bi("রেজি নং", "Reg No")}</TableHead>
+                    <TableHead className={cn(headCls, "hidden lg:table-cell")}>{bi("পরীক্ষা", "Exam")}</TableHead>
+                    <TableHead className={headCls}>{bi("শ্রেণী", "Class")}</TableHead>
+                    <TableHead className={headCls}>{bi("রোল", "Roll")}</TableHead>
+                    <TableHead className={cn(headCls, "hidden xl:table-cell")}>{bi("কেন্দ্র", "Center")}</TableHead>
+                    <TableHead className={cn(headCls, "hidden lg:table-cell")}>{bi("তারিখ", "Date")}</TableHead>
+                    <TableHead className={cn(headCls, "text-right")}>{bi("অ্যাকশন", "Actions")}</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {paginatedCards.map((c) => (
+                    <TableRow key={c.id}>
+                      <TableCell>
+                        <TableCheckbox
+                          checked={selection.isSelected(c.id)}
+                          onChange={() => handleToggleRow(c.id)}
+                        />
+                      </TableCell>
+                      <TableCell className={`font-medium ${isDark ? "text-zinc-100" : "text-zinc-800"}`}>
+                        {c.studentName}
+                      </TableCell>
+                      <TableCell className="hidden md:table-cell font-mono text-xs">
+                        {c.registrationNumber}
+                      </TableCell>
+                      <TableCell className={`hidden lg:table-cell max-w-[170px] truncate text-xs ${subtext}`}>
+                        {c.examName}
+                      </TableCell>
+                      <TableCell className="text-xs">{c.className}</TableCell>
+                      <TableCell>
+                        <span className={`inline-block border px-2 py-0.5 text-xs font-bold font-mono ${isDark ? "border-white/15" : "border-zinc-300"}`}>
+                          {c.roll}
+                        </span>
+                      </TableCell>
+                      <TableCell className={`hidden xl:table-cell max-w-[170px] truncate text-xs ${subtext}`}>
+                        {c.examCenter}
+                      </TableCell>
+                      <TableCell className={`hidden lg:table-cell text-xs ${subtext}`}>
+                        {formatDate(c.examDate)}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex items-center justify-end space-x-1">
+                          <button
+                            className={actionBtn}
+                            title={bi("প্রিভিউ", "Preview")}
+                            onClick={() => handlePreview(c)}
+                          >
+                            <Eye className="h-4 w-4" />
+                          </button>
+                          <button
+                            className={actionBtn}
+                            title="Download PDF"
+                            onClick={() => handleDownloadOne(c)}
+                          >
+                            <Download className="h-4 w-4" />
+                          </button>
+                          <button
+                            className={actionBtn}
+                            title={bi("প্রিন্ট", "Print")}
+                            onClick={() => handlePrintOne(c)}
+                          >
+                            <Printer className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              <div className={`px-5 py-3 border-t flex flex-col sm:flex-row items-center justify-between gap-4 ${isDark ? "border-white/[0.06]" : "border-zinc-100"}`}>
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className={`text-xs ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
+                    {bi("প্রতি পৃষ্ঠায়:", "Per page:")}
+                  </span>
+                  <Select
+                    options={[
+                      { label: "10", value: "10" },
+                      { label: "20", value: "20" },
+                    ]}
+                    value={String(pageSize)}
+                    onChange={(e) => setPageSize(Number(e.target.value))}
+                    className={`h-8 w-20 text-xs ${inputCls}`}
+                  />
+                  <span className={`text-xs ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>
+                    {bi(
+                      `${(safePage - 1) * pageSize + 1}–${Math.min(safePage * pageSize, filteredCards.length)} / ${filteredCards.length} প্রবেশপত্র (সর্বোচ্চ ${MAX_BULK_DOWNLOAD} জন ডাউনলোড)`,
+                      `Showing ${(safePage - 1) * pageSize + 1}–${Math.min(safePage * pageSize, filteredCards.length)} of ${filteredCards.length} (max ${MAX_BULK_DOWNLOAD} per download)`
+                    )}
+                  </span>
+                </div>
+                <Pagination currentPage={safePage} totalPages={totalPages} onPageChange={setCurrentPage} className="py-0" />
+              </div>
+            </>
           )}
         </div>
 
@@ -840,7 +1208,7 @@ export function AdmitCardsPage({ mode = "super", institutionId }: AdmitCardsPage
           <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 animate-slideUp">
             <div className={`flex items-center gap-3 px-5 py-3 rounded-md shadow-2xl ${isDark ? "bg-[#1a1a1c] border border-white/[0.1]" : "bg-white border border-zinc-200"}`}>
               <span className={`text-[11px] font-medium ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>
-                {selection.selectedCount} {bi("টি নির্বাচিত", "selected")}
+                {selection.selectedCount} / {MAX_BULK_DOWNLOAD} {bi("টি নির্বাচিত", "selected")}
                 {selection.selectedCount > 1 && (
                   <span className={`ml-1.5 ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>
                     ({Math.ceil(selection.selectedCount / 2)} {bi("পাতা · ২/পাতা", "pg · 2/pg")})
@@ -848,14 +1216,28 @@ export function AdmitCardsPage({ mode = "super", institutionId }: AdmitCardsPage
                 )}
               </span>
               <button
-                onClick={handleBulkDownload}
-                className="flex items-center gap-2 px-4 py-2 rounded-md text-[11px] font-medium bg-brand-accent text-brand-accent-fg hover:opacity-90 transition-colors"
+                type="button"
+                onClick={selection.clear}
+                disabled={isExporting}
+                title={bi("নির্বাচন মুছুন", "Clear selection")}
+                className={`p-1.5 rounded transition-colors disabled:opacity-50 ${
+                  isDark ? "text-zinc-400 hover:bg-white/[0.06]" : "text-zinc-500 hover:bg-zinc-100"
+                }`}
               >
-                <FileDown className="h-3.5 w-3.5" /> {bi("পিডিএফ ডাউনলোড", "Download PDF")}
+                <X className="h-3.5 w-3.5" />
+              </button>
+              <button
+                onClick={handleBulkDownload}
+                disabled={isExporting}
+                className="flex items-center gap-2 px-4 py-2 rounded-md text-[11px] font-medium bg-brand-accent text-brand-accent-fg hover:opacity-90 transition-colors disabled:opacity-50"
+              >
+                {isExporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />}
+                {bi("পিডিএফ ডাউনলোড", "Download PDF")}
               </button>
               <button
                 onClick={handleBulkPrint}
-                className={`flex items-center gap-2 px-3.5 py-2 rounded-md text-[11px] font-medium border transition-colors ${
+                disabled={isExporting}
+                className={`flex items-center gap-2 px-3.5 py-2 rounded-md text-[11px] font-medium border transition-colors disabled:opacity-50 ${
                   isDark
                     ? "border-white/[0.12] text-zinc-200 hover:bg-white/[0.06]"
                     : "border-zinc-300 text-zinc-700 hover:bg-zinc-50"
@@ -999,7 +1381,8 @@ export function AdmitCardsPage({ mode = "super", institutionId }: AdmitCardsPage
 
               <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-zinc-200 bg-white">
                 <button
-                  className="inline-flex items-center gap-1.5 h-9 px-4 rounded-md text-sm font-medium bg-brand-accent text-brand-accent-fg hover:opacity-90 transition-colors"
+                  disabled={isExporting}
+                  className="inline-flex items-center gap-1.5 h-9 px-4 rounded-md text-sm font-medium bg-brand-accent text-brand-accent-fg hover:opacity-90 transition-colors disabled:opacity-50"
                   onClick={() =>
                     startExport(
                       "pdf",
@@ -1011,7 +1394,8 @@ export function AdmitCardsPage({ mode = "super", institutionId }: AdmitCardsPage
                   <Download className="h-4 w-4" /> {bi("ডাউনলোড", "Download PDF")}
                 </button>
                 <button
-                  className="inline-flex items-center gap-1.5 h-9 px-4 rounded-md border border-zinc-300 text-zinc-700 text-sm font-medium hover:bg-zinc-50 transition-colors"
+                  disabled={isExporting}
+                  className="inline-flex items-center gap-1.5 h-9 px-4 rounded-md border border-zinc-300 text-zinc-700 text-sm font-medium hover:bg-zinc-50 transition-colors disabled:opacity-50"
                   onClick={() => startExport("print", [preview], "")}
                 >
                   <Printer className="h-4 w-4" /> {bi("প্রিন্ট", "Print")}
@@ -1027,7 +1411,122 @@ export function AdmitCardsPage({ mode = "super", institutionId }: AdmitCardsPage
           </div>
         )}
 
-        {/* Hidden staging area — html2canvas reads these nodes */}
+        {/* PDF Generation Progress Modal / Indicator */}
+        {exportProgress && (
+          <div className="fixed bottom-6 right-6 z-[60] w-[340px] max-w-[calc(100vw-2rem)] animate-slideUp">
+            <div
+              className={`rounded-lg p-4 shadow-2xl border ${
+                isDark
+                  ? "bg-[#141416] border-white/[0.1] text-white"
+                  : "bg-white border-zinc-200 text-zinc-900"
+              }`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {exportProgress.phase === "completed" ? (
+                    <div className="h-8 w-8 rounded-full bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
+                      <CheckCircle2 className="h-5 w-5" />
+                    </div>
+                  ) : exportProgress.phase === "error" ? (
+                    <div className="h-8 w-8 rounded-full bg-rose-500/15 text-rose-500 flex items-center justify-center shrink-0">
+                      <XCircle className="h-5 w-5" />
+                    </div>
+                  ) : (
+                    <div className="h-8 w-8 rounded-full bg-brand-accent-soft text-brand-accent flex items-center justify-center shrink-0">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold truncate">
+                      {exportProgress.phase === "completed"
+                        ? bi("পিডিএফ প্রস্তুত ও ডাউনলোড সম্পন্ন", "PDF Ready & Downloaded")
+                        : exportProgress.phase === "error"
+                        ? bi("এক্সপোর্ট ব্যর্থ হয়েছে", "Export Failed")
+                        : exportProgress.action === "print"
+                        ? bi("প্রিন্ট প্রস্তুত হচ্ছে", "Preparing Print")
+                        : bi("পিডিএফ তৈরি হচ্ছে...", "Creating Admit Cards PDF")}
+                    </p>
+                    <p className={`text-[11px] truncate ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
+                      {exportProgress.message}
+                    </p>
+                  </div>
+                </div>
+                {(exportProgress.phase === "completed" || exportProgress.phase === "error") && (
+                  <button
+                    onClick={() => setExportProgress(null)}
+                    aria-label="Close"
+                    className={`p-1 rounded transition-colors ${isDark ? "hover:bg-white/[0.06] text-zinc-400" : "hover:bg-zinc-100 text-zinc-500"}`}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {/* Progress Bar */}
+              <div className="mt-3">
+                <div className="flex items-center justify-between text-[10px] font-medium mb-1.5">
+                  <span className={isDark ? "text-zinc-400" : "text-zinc-500"}>
+                    {exportProgress.phase === "preparing"
+                      ? bi("ধাপ ১/২ · তথ্য লোড", "Step 1/2 · Loading data")
+                      : exportProgress.phase === "rendering"
+                      ? bi(
+                          `ধাপ ২/২ · পাতা ${exportProgress.currentPage}/${exportProgress.totalPages}`,
+                          `Step 2/2 · Page ${exportProgress.currentPage}/${exportProgress.totalPages}`
+                        )
+                      : exportProgress.phase === "saving"
+                      ? bi("ফাইল সংরক্ষণ...", "Saving file...")
+                      : exportProgress.phase === "completed"
+                      ? bi(
+                          `${exportProgress.total} কার্ড · ${exportProgress.totalPages} পাতা সম্পন্ন`,
+                          `${exportProgress.total} cards · ${exportProgress.totalPages} pages complete`
+                        )
+                      : bi("ত্রুটি", "Error")}
+                  </span>
+                  <span
+                    className={`font-bold tabular-nums ${
+                      exportProgress.phase === "completed"
+                        ? "text-emerald-500"
+                        : exportProgress.phase === "error"
+                        ? "text-rose-500"
+                        : "text-brand-accent"
+                    }`}
+                  >
+                    {exportProgress.percent}%
+                  </span>
+                </div>
+                <div className={`h-2 w-full rounded-full overflow-hidden ${isDark ? "bg-white/[0.08]" : "bg-zinc-100"}`}>
+                  <div
+                    className={`h-full rounded-full transition-all duration-200 ${
+                      exportProgress.phase === "completed"
+                        ? "bg-emerald-500"
+                        : exportProgress.phase === "error"
+                        ? "bg-rose-500"
+                        : "bg-brand-accent"
+                    }`}
+                    style={{ width: `${exportProgress.percent}%` }}
+                  />
+                </div>
+              </div>
+
+              {isExporting && (
+                <div className="mt-3 flex justify-end">
+                  <button
+                    onClick={handleCancelExport}
+                    className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
+                      isDark
+                        ? "bg-white/[0.06] text-zinc-300 hover:bg-white/[0.1]"
+                        : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200"
+                    }`}
+                  >
+                    {bi("বাতিল করুন", "Cancel")}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Hidden print staging area — print window clones these nodes */}
         {staging && (
           <div
             aria-hidden

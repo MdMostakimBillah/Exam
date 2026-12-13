@@ -173,6 +173,40 @@ export async function fetchStudentById(id: string): Promise<Student | undefined>
   return mapStudent(data);
 }
 
+/**
+ * Batch-loads students (lightweight metadata + cached Sharp-resized 'card' photos)
+ * so bulk exports (e.g. 200 admit cards) take a handful of batched queries
+ * instead of 200 individual roundtrips.
+ */
+export async function fetchStudentsByIds(ids: string[]): Promise<Map<string, Student>> {
+  const uniqueIds = Array.from(new Set(ids.filter(Boolean)));
+  const result = new Map<string, Student>();
+  if (uniqueIds.length === 0) return result;
+
+  const supabase = createClient();
+  const META_CHUNK = 80;
+  const rows: any[] = [];
+
+  for (let i = 0; i < uniqueIds.length; i += META_CHUNK) {
+    const chunk = uniqueIds.slice(i, i + META_CHUNK);
+    const { data, error } = await supabase
+      .from(SUPABASE_TABLE)
+      .select(STUDENT_LIST_COLUMNS)
+      .in('id', chunk);
+    if (!error && data) rows.push(...data);
+  }
+
+  const photos = await fetchStudentPhotos(uniqueIds, 'card').catch(() => ({} as Record<string, string>));
+  for (const row of rows) {
+    const student = mapStudent(row);
+    if (photos[student.id]) {
+      student.photo = photos[student.id];
+    }
+    result.set(student.id, student);
+  }
+  return result;
+}
+
 export async function fetchStudentByStudentId(studentId: string, sessionId?: string): Promise<Student | undefined> {
   const supabase = createClient();
   const sid = sessionId || (await fetchCurrentSession())?.id;

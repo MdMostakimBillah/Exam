@@ -107,6 +107,8 @@ export interface CardView {
   centerCode?: string; // "(001)" style sequence when resolvable
   subjects: CardSubject[];
   qrDataUrl: string;
+  /** Raw QR payload text — lets fast Canvas PDF rendering draw crisp QR modules synchronously. */
+  qrText?: string;
   /** Institution principal's signature image (Settings → Profile).
    *  Empty → blank signature area above the label. */
   principalSignature?: string | null;
@@ -145,7 +147,7 @@ const rootStyle: React.CSSProperties = {
  *  `threshold` (default 210) can be tightened for small text: at 120 even a
  *  mid-tone accent (which greyscales to ~50% grey) is refused, so the
  *  instruction numbers always print dark and clean in B&W. */
-function isWashoutColor(hex: string, threshold = 210): boolean {
+export function isWashoutColor(hex: string, threshold = 210): boolean {
   const m = /^#([0-9a-f]{6})$/i.exec(hex);
   if (!m) return false;
   const v = parseInt(m[1], 16);
@@ -233,7 +235,7 @@ function Watermark({ brand }: { brand: BrandingSettings }) {
 }
 
 /** Date of Birth grid value — "04 Jul 2005" / "০৪ জুল ২০০৫". */
-function formatDob(iso: string, bn: boolean): string {
+export function formatDob(iso: string, bn: boolean): string {
   if (!iso) return "—";
   try {
     return new Date(iso).toLocaleDateString(bn ? "bn-BD" : "en-GB", {
@@ -247,13 +249,13 @@ function formatDob(iso: string, bn: boolean): string {
 }
 
 /** Instruction list numbers — "1." (en) / "১." (bn), like the NU card. */
-function listNumber(i: number, bn: boolean): string {
+export function listNumber(i: number, bn: boolean): string {
   const n = String(i + 1);
   return (bn ? n.replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]) : n) + ".";
 }
 
 /** "Thursday, 04 July 2024, 12:00" — footer Generated On line. */
-function formatGenerated(iso: string, bn: boolean): string {
+export function formatGenerated(iso: string, bn: boolean): string {
   try {
     const d = new Date(iso);
     const date = d.toLocaleDateString(bn ? "bn-BD" : "en-GB", {
@@ -274,7 +276,7 @@ function formatGenerated(iso: string, bn: boolean): string {
 }
 
 /** "04.07.2024 12:00" — short stamp under the verify QR (Bengali digits in bn). */
-function formatStamp(iso: string, bn: boolean): string {
+export function formatStamp(iso: string, bn: boolean): string {
   const bnDigits = (s: string) =>
     bn ? s.replace(/\d/g, (x) => "০১২৩৪৫৬৭৮৯"[Number(x)]) : s;
   try {
@@ -567,6 +569,81 @@ function Gap() {
   return <div style={{ flex: "1 1 auto", minHeight: "1.5mm" }} />;
 }
 
+export function buildCandidateGridRows(
+  view: CardView,
+  bn: boolean
+): Array<Array<{ label: string; value: string }>> {
+  const L = (en: string, b: string) => (bn ? b : en);
+  const sessionLabel = view.sessionName || view.academicYear || "";
+  const centerText = [view.centerCode ? `(${view.centerCode})` : "", view.centerName || "—"]
+    .filter(Boolean)
+    .join(" ");
+  const instName = view.institutionName ? view.institutionName.toUpperCase() : "—";
+  const collegeText = view.institutionCode
+    ? `${view.institutionCode}-${instName}`
+    : instName;
+  const classNameFull = `${view.className}${
+    view.section && view.section !== "—" ? ` / ${view.section}` : ""
+  }`;
+
+  return [
+    [
+      { label: L("Examination Code", "পরীক্ষার কোড"), value: view.examCode || view.institutionCode || "—" },
+      { label: L("Roll No.", "রোল নম্বর"), value: view.examRoll || "—" },
+    ],
+    [
+      { label: L("Name of Examinee", "পরীক্ষার্থীর নাম"), value: view.studentName ? view.studentName.toUpperCase() : "—" },
+      { label: L("Registration No.", "নিবন্ধন নম্বর"), value: view.registrationNumber || "—" },
+    ],
+    [
+      { label: L("Father's Name", "পিতার নাম"), value: view.fatherName ? view.fatherName.toUpperCase() : "—" },
+      { label: L("Session", "সেশন"), value: sessionLabel || "—" },
+    ],
+    [
+      { label: L("Mother's Name", "মাতার নাম"), value: view.motherName ? view.motherName.toUpperCase() : "—" },
+      { label: L("Date of Birth", "জন্ম তারিখ"), value: formatDob(view.dob || "", bn) },
+    ],
+    [
+      { label: L("Class / Section", "শ্রেণি / সেকশন"), value: classNameFull || "—" },
+      { label: L("Class Roll", "ক্লাস রোল"), value: view.classRoll || "—" },
+    ],
+    [{ label: L("College Code & Name", "কলেজ কোড ও নাম"), value: collegeText }],
+    [{ label: L("Center Code & Name", "কেন্দ্র কোড ও নাম"), value: centerText }],
+  ];
+}
+
+export function buildInstructionItems(view: CardView, bn: boolean): string[] {
+  const L = (en: string, b: string) => (bn ? b : en);
+  const prepRules = [
+    L("Report 30 minutes early with the admit card.", "প্রবেশপত্রসহ ৩০ মিনিট আগে পৌঁছান।"),
+    L("Photo ID is mandatory.", "পরিচয়পত্র আনা বাধ্যতামূলক।"),
+    L("Sit at your allotted seat only.", "নির্ধারিত আসনে বসুন।"),
+  ];
+  const hallRules = [
+    L("Switch off mobile phones and electronic devices.", "মোবাইল ও ইলেকট্রনিক যন্ত্র বন্ধ রাখুন।"),
+    L("Use only the supplied answer sheets.", "নির্ধারিত উত্তরপত্রে লিখুন।"),
+    L("Do not leave the hall without permission.", "অনুমতি ছাড়া কক্ষ ত্যাগ করবেন না।"),
+  ];
+  const violationRules = [
+    L("Malpractice cancels the result.", "অসদুপায়ে ফলাফল বাতিল হবে।"),
+    L("Caught candidates are barred from re-sitting.", "ধরা পড়লে পুনরায় পরীক্ষা নিষিদ্ধ।"),
+    L("The Controller's decision is final.", "পরীক্ষা নিয়ন্ত্রকের সিদ্ধান্ত চূড়ান্ত।"),
+  ];
+
+  const rawNote = (view.instructions || "").trim();
+  const isDefaultNote = rawNote === DEFAULT_INSTRUCTIONS.trim();
+  const noteLines =
+    rawNote && !isDefaultNote
+      ? rawNote
+          .split("\n")
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .filter((s) => (bn ? /[\u0980-\u09ff]/.test(s) : !/[\u0980-\u09ff]/.test(s)))
+      : [];
+
+  return [...prepRules, ...hallRules, ...violationRules, ...noteLines];
+}
+
 export function AdmitCardTemplate({ view }: { view: CardView }) {
   const bn = view.lang === "bn";
 
@@ -592,85 +669,14 @@ export function AdmitCardTemplate({ view }: { view: CardView }) {
   /** Chrome strings follow the active language. */
   const L = (en: string, b: string) => (bn ? b : en);
 
-  const sessionLabel = view.sessionName || view.academicYear || "";
-
   // Pair subjects up for the 2-pair table; pad the last row when odd.
   const subjectRows: Array<[CardSubject | undefined, CardSubject | undefined]> = [];
   for (let i = 0; i < view.subjects.length; i += 2) {
     subjectRows.push([view.subjects[i], view.subjects[i + 1]]);
   }
 
-  const centerText = [view.centerCode ? `(${view.centerCode})` : "", view.centerName || "—"]
-    .filter(Boolean)
-    .join(" ");
-
-  const instName = view.institutionName ? view.institutionName.toUpperCase() : "—";
-  const collegeText = view.institutionCode
-    ? `${view.institutionCode}-${instName}`
-    : instName;
-
-  const classNameFull = `${view.className}${
-    view.section && view.section !== "—" ? ` / ${view.section}` : ""
-  }`;
-
-  // ── Candidate grid — NU arrangement: label | value | label | value.
-  const gridRows: Array<Array<{ label: string; value: string }>> = [
-    [
-      { label: L("Examination Code", "পরীক্ষার কোড"), value: view.examCode || view.institutionCode || "—" },
-      { label: L("Roll No.", "রোল নম্বর"), value: view.examRoll || "—" },
-    ],
-    [
-      { label: L("Name of Examinee", "পরীক্ষার্থীর নাম"), value: view.studentName ? view.studentName.toUpperCase() : "—" },
-      { label: L("Registration No.", "নিবন্ধন নম্বর"), value: view.registrationNumber || "—" },
-    ],
-    [
-      { label: L("Father's Name", "পিতার নাম"), value: view.fatherName ? view.fatherName.toUpperCase() : "—" },
-      { label: L("Session", "সেশন"), value: sessionLabel || "—" },
-    ],
-    [
-      { label: L("Mother's Name", "মাতার নাম"), value: view.motherName ? view.motherName.toUpperCase() : "—" },
-      { label: L("Date of Birth", "জন্ম তারিখ"), value: formatDob(view.dob || "", bn) },
-    ],
-    [
-      { label: L("Class / Section", "শ্রেণি / সেকশন"), value: classNameFull || "—" },
-      { label: L("Class Roll", "ক্লাস রোল"), value: view.classRoll || "—" },
-    ],
-    [{ label: L("College Code & Name", "কলেজ কোড ও নাম"), value: collegeText }],
-    [{ label: L("Center Code & Name", "কেন্দ্র কোড ও নাম"), value: centerText }],
-  ];
-
-  // ── Instructions — numbered list (structured rules + custom note).
-  const prepRules = [
-    L("Report 30 minutes early with the admit card.", "প্রবেশপত্রসহ ৩০ মিনিট আগে পৌঁছান।"),
-    L("Photo ID is mandatory.", "পরিচয়পত্র আনা বাধ্যতামূলক।"),
-    L("Sit at your allotted seat only.", "নির্ধারিত আসনে বসুন।"),
-  ];
-  const hallRules = [
-    L("Switch off mobile phones and electronic devices.", "মোবাইল ও ইলেকট্রনিক যন্ত্র বন্ধ রাখুন।"),
-    L("Use only the supplied answer sheets.", "নির্ধারিত উত্তরপত্রে লিখুন।"),
-    L("Do not leave the hall without permission.", "অনুমতি ছাড়া কক্ষ ত্যাগ করবেন না।"),
-  ];
-  const violationRules = [
-    L("Malpractice cancels the result.", "অসদুপায়ে ফলাফল বাতিল হবে।"),
-    L("Caught candidates are barred from re-sitting.", "ধরা পড়লে পুনরায় পরীক্ষা নিষিদ্ধ।"),
-    L("The Controller's decision is final.", "পরীক্ষা নিয়ন্ত্রকের সিদ্ধান্ত চূড়ান্ত।"),
-  ];
-
-  // Institution-authored instruction blob — bilingual, one line per language.
-  // The shipped default is boilerplate that the structured rules above now
-  // state properly, so only a *customised* note is printed (no duplicates).
-  const rawNote = (view.instructions || "").trim();
-  const isDefaultNote = rawNote === DEFAULT_INSTRUCTIONS.trim();
-  const noteLines =
-    rawNote && !isDefaultNote
-      ? rawNote
-          .split("\n")
-          .map((s) => s.trim())
-          .filter(Boolean)
-          .filter((s) => (bn ? /[\u0980-\u09ff]/.test(s) : !/[\u0980-\u09ff]/.test(s)))
-      : [];
-
-  const instructionItems = [...prepRules, ...hallRules, ...violationRules, ...noteLines];
+  const gridRows = buildCandidateGridRows(view, bn);
+  const instructionItems = buildInstructionItems(view, bn);
   const denseInstructions = instructionItems.length > 10;
   const splitAt = Math.ceil(instructionItems.length / 2);
   const leftInstructions = instructionItems.slice(0, splitAt);

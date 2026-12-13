@@ -46,12 +46,15 @@ export async function waitForFonts(target: Document = document): Promise<void> {
       '700 14px Quantico',
       '600 14px "Fira Code"',
     ];
-    await Promise.all(
-      checks.map((c) => {
-        try { return fonts.load(c); } catch { return Promise.resolve([] as any); }
-      })
-    );
-    await new Promise<void>((res) => requestAnimationFrame(() => res()));
+    await Promise.race([
+      Promise.all(
+        checks.map((c) => {
+          try { return fonts.load(c); } catch { return Promise.resolve([] as any); }
+        })
+      ),
+      new Promise<void>((res) => setTimeout(res, 1500)),
+    ]);
+    await new Promise<void>((res) => setTimeout(res, 0));
   } catch {}
 }
 
@@ -140,9 +143,11 @@ async function prepareStudentPhotos(root: HTMLElement): Promise<void> {
  * and does not recalculate dimensions. Already-data URLs, blob URLs and
  * same-origin are left untouched.
  */
-async function inlineRemoteImages(root: HTMLElement): Promise<Map<string, string>> {
+async function inlineRemoteImages(
+  root: HTMLElement,
+  sharedCache: Map<string, string> = new Map()
+): Promise<Map<string, string>> {
   const imgs = Array.from(root.querySelectorAll("img")) as HTMLImageElement[];
-  const cache = new Map<string, string>();
   const conversions: Promise<void>[] = [];
 
   for (const img of imgs) {
@@ -152,8 +157,8 @@ async function inlineRemoteImages(root: HTMLElement): Promise<Map<string, string
       const url = new URL(src, window.location.href);
       if (url.origin === window.location.origin && !src.includes("supabase")) continue;
     } catch {}
-    if (cache.has(src)) {
-      img.src = cache.get(src)!;
+    if (sharedCache.has(src)) {
+      img.src = sharedCache.get(src)!;
       continue;
     }
     conversions.push(
@@ -168,7 +173,7 @@ async function inlineRemoteImages(root: HTMLElement): Promise<Map<string, string
             fr.onerror = () => rej2(new Error("read"));
             fr.readAsDataURL(blob);
           });
-          cache.set(src, dataUrl);
+          sharedCache.set(src, dataUrl);
           img.src = dataUrl;
         } catch {}
       })()
@@ -178,7 +183,7 @@ async function inlineRemoteImages(root: HTMLElement): Promise<Map<string, string
     await Promise.all(conversions);
     await waitForImages([root]);
   }
-  return cache;
+  return sharedCache;
 }
 
 function pad(n: number): string {
@@ -267,94 +272,161 @@ function applyFontMetricsShim(): () => void {
 export interface ExportPdfOptions {
   /** Number of cards stacked vertically per A4 portrait page (default 1; admit cards use 2). */
   cardsPerPage?: 1 | 2;
+  /** Optional progress callback fired after each captured card. */
+  onProgress?: (completed: number, total: number) => void;
+  /** Optional abort signal to cancel a long-running export cleanly. */
+  signal?: AbortSignal;
 }
 
-/** Capture each element and download a single multi-page PDF.
- *  With `cardsPerPage: 2`, every A4 portrait page holds up to two admit cards
- *  (top half + bottom half) separated by a subtle dashed cut line. */
-export async function exportAdmitCardsPdf(
-  elements: HTMLElement[],
-  filename: string,
+/** Yield control back to the browser event loop + paint cycle so UI animations
+ *  and progress indicators remain responsive during large PDF exports (e.g. 200+ cards). */
+export function yieldToBrowser(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+export interface AdmitCardPdfSession {
+  appendElements: (
+    elements: HTMLElement[],
+    hooks?: { onCardCaptured?: (doneInBatch: number) => void; signal?: AbortSignal }
+  ) => Promise<void>;
+  save: (filename: string) => Promise<void>;
+  destroy: () => void;
+}
+
+/**
+ * Incremental PDF session: processes cards in small DOM batches while sharing
+ * one jsPDF document and one remote-image cache across all batches.
+ * Keeps browser memory flat and the UI responsive even for 200+ students.
+ */
+export async function createAdmitCardPdfSession(
   options?: ExportPdfOptions
-): Promise<void> {
-  if (elements.length === 0) return;
+): Promise<AdmitCardPdfSession> {
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
     import("html2canvas"),
     import("jspdf"),
   ]);
   await waitForFonts(document);
-  for (const el of elements) await prepareStudentPhotos(el);
-  for (const el of elements) await inlineRemoteImages(el);
-  await waitForImages(elements);
 
   const cardsPerPage = options?.cardsPerPage ?? 1;
   const slotHMm = PAGE_H_MM / cardsPerPage;
   const slotHPx = Math.round(slotHMm * PX_PER_MM);
 
   const pdf = new jsPDF({ unit: "mm", format: [PAGE_W_MM, PAGE_H_MM], orientation: "portrait" });
+  const sharedImageCache = new Map<string, string>();
   const releaseFontMetricsShim = applyFontMetricsShim();
+  let cardIndex = 0;
+  let destroyed = false;
 
-  try {
-    for (let i = 0; i < elements.length; i++) {
-      const el = elements[i];
-      const slot = i % cardsPerPage;
-      if (i > 0 && slot === 0) pdf.addPage([PAGE_W_MM, PAGE_H_MM], "portrait");
+  return {
+    async appendElements(elements, hooks) {
+      if (destroyed || elements.length === 0) return;
 
-      const widthPx = el.offsetWidth || PAGE_W_PX;
-      // offsetHeight is floored at the card's min-height; scrollHeight
-      // exposes whatever the card's overflow:hidden would clip off the bottom.
-      const contentPx = Math.max(el.offsetHeight || slotHPx, el.scrollHeight || 0);
-      // Shrink-to-fit, never crop: content taller than the slot is scaled
-      // down as a whole (uniform width+height) so the ID/footer line always survives.
-      const contentMm = contentPx / PX_PER_MM;
-      const fit = Math.min(1, slotHMm / contentMm);
-      const drawW = PAGE_W_MM * fit;
-      const heightMm = contentMm * fit;
-      const x = Math.max((PAGE_W_MM - drawW) / 2, 0);
-      const slotTopMm = slot * slotHMm;
-      const y = slotTopMm + Math.max((slotHMm - heightMm) / 2, 0);
-
-      const canvas = await html2canvas(el, {
-        scale: CAPTURE_SCALE,
-        useCORS: true,
-        allowTaint: false,
-        backgroundColor: "#ffffff",
-        logging: false,
-        width: widthPx,
-        height: contentPx,
-        windowWidth: widthPx,
-        windowHeight: contentPx,
-        scrollX: 0,
-        scrollY: 0,
-        imageTimeout: 15000,
-        onclone: (clonedDoc) => {
-          const doc = clonedDoc as unknown as Document;
-          injectFontsIntoClone(doc);
-          // Only when content overflows: drop the card's clip so the capture
-          // region below the min-height floor actually contains the footer.
-          if (fit < 1) {
-            doc.querySelectorAll<HTMLElement>(".admit-card-page").forEach((card) => {
-              card.style.overflow = "visible";
-            });
-          }
-        },
-      });
-      const dataUrl = canvas.toDataURL("image/jpeg", 0.94);
-      pdf.addImage(dataUrl, "JPEG", x, y, drawW, heightMm, undefined, "FAST");
-
-      if (cardsPerPage === 2 && slot === 0) {
-        pdf.setDrawColor(40, 40, 40);
-        pdf.setLineWidth(0.35);
-        pdf.setLineDashPattern([2.5, 1.8], 0);
-        pdf.line(5, slotHMm - 0.55, PAGE_W_MM - 5, slotHMm - 0.55);
-        pdf.line(5, slotHMm + 0.55, PAGE_W_MM - 5, slotHMm + 0.55);
-        pdf.setLineDashPattern([], 0);
+      for (const el of elements) {
+        if (hooks?.signal?.aborted) throw new DOMException("Export cancelled", "AbortError");
+        await prepareStudentPhotos(el);
+        await inlineRemoteImages(el, sharedImageCache);
       }
-    }
-  } finally {
-    releaseFontMetricsShim();
+      await waitForImages(elements);
+
+      for (let b = 0; b < elements.length; b++) {
+        if (destroyed || hooks?.signal?.aborted) {
+          throw new DOMException("Export cancelled", "AbortError");
+        }
+        const el = elements[b];
+        const slot = cardIndex % cardsPerPage;
+        if (cardIndex > 0 && slot === 0) pdf.addPage([PAGE_W_MM, PAGE_H_MM], "portrait");
+
+        const widthPx = el.offsetWidth || PAGE_W_PX;
+        const contentPx = Math.max(el.offsetHeight || slotHPx, el.scrollHeight || 0);
+        const contentMm = contentPx / PX_PER_MM;
+        const fit = Math.min(1, slotHMm / contentMm);
+        const drawW = PAGE_W_MM * fit;
+        const heightMm = contentMm * fit;
+        const x = Math.max((PAGE_W_MM - drawW) / 2, 0);
+        const slotTopMm = slot * slotHMm;
+        const y = slotTopMm + Math.max((slotHMm - heightMm) / 2, 0);
+
+        const canvas = await html2canvas(el, {
+          scale: CAPTURE_SCALE,
+          useCORS: true,
+          allowTaint: false,
+          backgroundColor: "#ffffff",
+          logging: false,
+          width: widthPx,
+          height: contentPx,
+          windowWidth: widthPx,
+          windowHeight: contentPx,
+          scrollX: 0,
+          scrollY: 0,
+          imageTimeout: 15000,
+          onclone: (clonedDoc) => {
+            const doc = clonedDoc as unknown as Document;
+            injectFontsIntoClone(doc);
+            if (fit < 1) {
+              doc.querySelectorAll<HTMLElement>(".admit-card-page").forEach((card) => {
+                card.style.overflow = "visible";
+              });
+            }
+          },
+        });
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.94);
+        pdf.addImage(dataUrl, "JPEG", x, y, drawW, heightMm, undefined, "FAST");
+        // Drop canvas backing store immediately to avoid memory spikes on 200+ cards
+        canvas.width = 0;
+        canvas.height = 0;
+
+        if (cardsPerPage === 2 && slot === 0) {
+          pdf.setDrawColor(40, 40, 40);
+          pdf.setLineWidth(0.35);
+          pdf.setLineDashPattern([2.5, 1.8], 0);
+          pdf.line(5, slotHMm - 0.55, PAGE_W_MM - 5, slotHMm - 0.55);
+          pdf.line(5, slotHMm + 0.55, PAGE_W_MM - 5, slotHMm + 0.55);
+          pdf.setLineDashPattern([], 0);
+        }
+
+        cardIndex++;
+        hooks?.onCardCaptured?.(b + 1);
+        await yieldToBrowser();
+      }
+    },
+    async save(filename: string) {
+      if (destroyed) return;
+      try {
+        await yieldToBrowser();
+        pdf.save(filename || `admit-cards-${timestamp()}.pdf`);
+      } finally {
+        releaseFontMetricsShim();
+      }
+    },
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      sharedImageCache.clear();
+      releaseFontMetricsShim();
+    },
+  };
+}
+
+/** Capture each element and download a single multi-page PDF.
+ *  With `cardsPerPage: 2`, every A4 portrait page holds up to two admit cards
+ *  (top half + bottom half) separated by two dashed cut lines. */
+export async function exportAdmitCardsPdf(
+  elements: HTMLElement[],
+  filename: string,
+  options?: ExportPdfOptions
+): Promise<void> {
+  if (elements.length === 0) return;
+  const session = await createAdmitCardPdfSession(options);
+  try {
+    await session.appendElements(elements, {
+      onCardCaptured: (done) => options?.onProgress?.(done, elements.length),
+      signal: options?.signal,
+    });
+    await session.save(filename);
+  } catch (err) {
+    session.destroy();
+    throw err;
   }
-  pdf.save(filename || `admit-cards-${timestamp()}.pdf`);
 }
 
 export function openPrintWindow(): Window | null {
