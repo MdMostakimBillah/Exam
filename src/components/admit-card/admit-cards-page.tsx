@@ -360,8 +360,9 @@ export function AdmitCardsPage({ mode = "super", institutionId }: AdmitCardsPage
     if (!preview) return;
     const el = previewBodyRef.current;
     if (!el) return;
-    const CARD_W = 793.7; // 210mm in CSS px (portrait width)
-    const CARD_H = 561.3; // 148.5mm in CSS px (half-A4 height, 2 cards per A4 page)
+    const CARD_W = 793.7; // 210mm in CSS px (portrait A4 width)
+    const CARD_H = 1122.5; // 297mm in CSS px (portrait A4 height)
+    const SLOT_H = 561.3; // 148.5mm in CSS px (half-A4 slot height)
     const compute = () => {
       const availW = el.clientWidth - 32;
       const availH = el.clientHeight - 32;
@@ -369,8 +370,8 @@ export function AdmitCardsPage({ mode = "super", institutionId }: AdmitCardsPage
       const s = Math.min(availW / CARD_W, availH / CARD_H);
       setPreviewScale(Math.max(0.15, Math.min(1, s)));
       const card = el.querySelector<HTMLElement>(".admit-card-page");
-      const cardH = card ? Math.max(card.offsetHeight, card.scrollHeight) : CARD_H;
-      setPreviewFit(Math.min(1, CARD_H / cardH));
+      const cardH = card ? Math.max(card.offsetHeight, card.scrollHeight) : SLOT_H;
+      setPreviewFit(Math.min(1, SLOT_H / cardH));
     };
     compute();
     const ro = new ResizeObserver(compute);
@@ -892,8 +893,9 @@ export function AdmitCardsPage({ mode = "super", institutionId }: AdmitCardsPage
               >
                 <div
                   style={{
+                    position: "relative",
                     width: `calc(210mm * ${previewScale})`,
-                    height: `calc(148.5mm * ${previewScale})`,
+                    height: `calc(297mm * ${previewScale})`,
                     overflow: "hidden",
                     boxShadow: "0 6px 30px rgba(0,0,0,.35)",
                     background: "#fff",
@@ -902,13 +904,95 @@ export function AdmitCardsPage({ mode = "super", institutionId }: AdmitCardsPage
                 >
                   <div
                     style={{
-                      transform: `scale(${previewScale * previewFit})`,
+                      width: "210mm",
+                      height: "297mm",
+                      transform: `scale(${previewScale})`,
                       transformOrigin: "top left",
+                      position: "relative",
+                      display: "flex",
+                      flexDirection: "column",
+                      background: "#ffffff",
                     }}
                   >
-                    {/* lang override → card chrome follows the live language, even
-                        if the view was built before the user switched it */}
-                    <AdmitCardTemplate view={{ ...preview, lang }} />
+                    {/* Top half (148.5mm) — current student's admit card */}
+                    <div
+                      style={{
+                        width: "210mm",
+                        height: "148.5mm",
+                        overflow: "hidden",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        flexShrink: 0,
+                      }}
+                    >
+                      <div
+                        style={{
+                          transform: previewFit < 1 ? `scale(${previewFit})` : undefined,
+                          transformOrigin: "center center",
+                        }}
+                      >
+                        {/* lang override → card chrome follows the live language, even
+                            if the view was built before the user switched it */}
+                        <AdmitCardTemplate view={{ ...preview, lang }} />
+                      </div>
+                    </div>
+
+                    {/* Two divided cut lines across the A4 midpoint (148.5mm) */}
+                    <div
+                      style={{
+                        position: "absolute",
+                        top: "calc(148.5mm - 2px)",
+                        left: "5mm",
+                        right: "5mm",
+                        height: "4px",
+                        borderTop: "1.25px dashed #27272a",
+                        borderBottom: "1.25px dashed #27272a",
+                        pointerEvents: "none",
+                        zIndex: 10,
+                        boxSizing: "border-box",
+                      }}
+                    />
+
+                    {/* Bottom half (148.5mm) — 2nd admit card slot */}
+                    <div
+                      style={{
+                        width: "210mm",
+                        height: "148.5mm",
+                        padding: "8mm 10mm",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        flexShrink: 0,
+                        boxSizing: "border-box",
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: "100%",
+                          height: "100%",
+                          border: "1.5px dashed #d4d4d8",
+                          borderRadius: "6px",
+                          display: "flex",
+                          flexDirection: "column",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          color: "#71717a",
+                          textAlign: "center",
+                          padding: "16px",
+                        }}
+                      >
+                        <span style={{ fontSize: "13px", fontWeight: 700, color: "#3f3f46" }}>
+                          {bi("দ্বিতীয় প্রবেশপত্রের অংশ (A4 এর নিচের অর্ধেক)", "2nd Admit Card Slot (Bottom Half of A4)")}
+                        </span>
+                        <span style={{ fontSize: "11px", marginTop: "4px" }}>
+                          {bi(
+                            "একাধিক শিক্ষার্থী নির্বাচন করে ডাউনলোড বা প্রিন্ট করলে প্রতি পাতায় ২টি প্রবেশপত্র থাকবে।",
+                            "When downloading or printing multiple students, the next student's admit card prints here."
+                          )}
+                        </span>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>

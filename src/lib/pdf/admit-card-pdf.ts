@@ -342,11 +342,12 @@ export async function exportAdmitCardsPdf(
       const dataUrl = canvas.toDataURL("image/jpeg", 0.94);
       pdf.addImage(dataUrl, "JPEG", x, y, drawW, heightMm, undefined, "FAST");
 
-      if (cardsPerPage === 2 && slot === 0 && i + 1 < elements.length) {
-        pdf.setDrawColor(160, 160, 160);
-        pdf.setLineWidth(0.3);
-        pdf.setLineDashPattern([2, 2], 0);
-        pdf.line(6, slotHMm, PAGE_W_MM - 6, slotHMm);
+      if (cardsPerPage === 2 && slot === 0) {
+        pdf.setDrawColor(40, 40, 40);
+        pdf.setLineWidth(0.35);
+        pdf.setLineDashPattern([2.5, 1.8], 0);
+        pdf.line(5, slotHMm - 0.55, PAGE_W_MM - 5, slotHMm - 0.55);
+        pdf.line(5, slotHMm + 0.55, PAGE_W_MM - 5, slotHMm + 0.55);
         pdf.setLineDashPattern([], 0);
       }
     }
@@ -384,8 +385,8 @@ export async function printAdmitCards(
       })
       .join("");
     const cutLine =
-      cardsPerPage === 2 && chunk.length > 1
-        ? `<div style="position:absolute;top:${slotHMm}mm;left:6mm;right:6mm;border-top:1px dashed #a1a1aa;pointer-events:none;z-index:10"></div>`
+      cardsPerPage === 2
+        ? `<div style="position:absolute;top:calc(${slotHMm}mm - 2px);left:5mm;right:5mm;height:4px;border-top:1.25px dashed #27272a;border-bottom:1.25px dashed #27272a;pointer-events:none;z-index:10;box-sizing:border-box"></div>`
         : "";
     sheets.push(
       `<div class="admit-card-sheet" style="position:relative;width:${PAGE_W_MM}mm;height:${PAGE_H_MM}mm;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box">${slotsHtml}${cutLine}</div>`
