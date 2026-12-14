@@ -2,6 +2,7 @@
 
 import { createClient } from "@supabase/supabase-js";
 import { requireRegistrationOpen, requireUser } from "./action-guard";
+import { saveInstitutionCredential } from "./credential-vault";
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -131,6 +132,9 @@ export async function registerInstitution(data: {
       .from("institutions")
       .update({ admin_user_id: authData.user.id })
       .eq("id", institution.id);
+
+    // 4b. Store encrypted login password for super-admin view/reset (best-effort)
+    await saveInstitutionCredential(supabaseAdmin, institution.id, data.password).catch(() => undefined);
 
     // 5. Notify super-admins that a new institution awaits approval.
     //    Service role bypasses RLS; fire-and-forget so a notification

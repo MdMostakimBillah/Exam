@@ -2,6 +2,7 @@
 
 import { createClient } from "@supabase/supabase-js";
 import { requireSuperAdmin } from "./action-guard";
+import { syncInstitutionCredentialForUser } from "./credential-vault";
 
 // SERVICE ROLE: every export in this file MUST call requireSuperAdmin() before
 // touching this client. Without that check any anonymous caller could mint a
@@ -140,6 +141,7 @@ export async function updateUserServer(data: {
         password: data.password,
       });
       if (pwErr) return { success: false, error: pwErr.message };
+      await syncInstitutionCredentialForUser(supabaseAdmin, data.userId, data.password);
     }
 
     return { success: true };
