@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils/helpers";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  LayoutDashboard, Building2, Users, FileText, Award,
+  LayoutDashboard, Building2, Users, UserPlus, FileText, Award,
   CreditCard, BarChart3, Bell, Settings,
   ClipboardList, FileCheck, FileSpreadsheet, School, BookOpen,
   CalendarDays, GraduationCap, LogOut, ChevronRight, BookMarked, Hash, X,
@@ -46,6 +46,7 @@ const superAdminNav: NavItem[] = [
   { label: 'Exams', labelBn: 'পরীক্ষা', icon: FileText, href: '/super-admin/exams' },
   { label: 'Routine', labelBn: 'রুটিন', icon: CalendarDays, href: '/super-admin/routine' },
   { label: 'Registrations', labelBn: 'নিবন্ধন', icon: ClipboardList, href: '/super-admin/registrations' },
+  { label: 'Bulk Registration', labelBn: 'বাল্ক নিবন্ধন', icon: UserPlus, href: '/super-admin/bulk-registration' },
   { label: 'Roll Numbers', labelBn: 'রোল নম্বর', icon: Hash, href: '/super-admin/roll-numbers' },
   { label: 'Exam Centers', labelBn: 'পরীক্ষা কেন্দ্র', icon: School, href: '/super-admin/exam-centers' },
   { label: 'Admit Cards', labelBn: 'প্রবেশপত্র', icon: FileCheck, href: '/super-admin/admit-cards' },

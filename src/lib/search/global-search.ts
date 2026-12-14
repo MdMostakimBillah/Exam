@@ -123,6 +123,15 @@ export function getNavSearchItems(params: {
         keywords: ["applications", "approve", "pending", "নিবন্ধন"],
       },
       {
+        id: "nav-sa-bulk-registration",
+        category: "page",
+        title: "Bulk Student Registration",
+        titleBn: "বাল্ক শিক্ষার্থী নিবন্ধন",
+        subtitle: "/super-admin/bulk-registration",
+        href: "/super-admin/bulk-registration",
+        keywords: ["bulk", "csv", "excel", "import", "register", "বাল্ক নিবন্ধন"],
+      },
+      {
         id: "nav-sa-roll-numbers",
         category: "page",
         title: "Roll Numbers",

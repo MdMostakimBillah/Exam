@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect, useMemo, useCallback } from "react";
+import Link from "next/link";
 import Image from "next/image";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -15,7 +16,7 @@ import { useInstitutions, useInstitutionName } from "@/lib/storage/institutions"
 import { useCurrentSession } from "@/lib/storage/sessions";
 import { useStudentRegistrationMeta, normalizeRegistrationStatus, type StudentRegistrationMeta } from "@/lib/storage/registrations";
 import { useToast } from "@/components/ui/toast";
-import { Users, Search, Download, GraduationCap, UserCheck, FileDown, Edit, Trash2 } from "lucide-react";
+import { Users, UserPlus, Search, Download, GraduationCap, UserCheck, FileDown, Edit, Trash2 } from "lucide-react";
 import { TableActionMenu, TableActionItem } from "@/components/ui/table-action-menu";
 import { downloadExcel, type ExcelColumn } from "@/lib/utils/export-excel";
 import { capitalizeWords } from "@/lib/utils/helpers";
@@ -281,13 +282,22 @@ export default function StudentsPage() {
       <LoadingBar isLoading={studentsFetching} />
       <div className="max-w-[1600px] mx-auto p-6 lg:p-8">
         {/* Page Header */}
-        <div className="mb-8">
-          <h1 className={`text-2xl font-bold tracking-tight ${isDark ? "text-white" : "text-zinc-900"}`}>
-            {isBn ? 'শিক্ষার্থী' : 'Students'}
-          </h1>
-          <p className={`text-sm mt-1 ${isDark ? "text-zinc-500" : "text-zinc-500"}`}>
-            {isBn ? 'সমস্ত নিবন্ধিত শিক্ষার্থী দেখুন এবং পরিচালনা করুন' : 'View and manage all registered students'}
-          </p>
+        <div className="mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <h1 className={`text-2xl font-bold tracking-tight ${isDark ? "text-white" : "text-zinc-900"}`}>
+              {isBn ? 'শিক্ষার্থী' : 'Students'}
+            </h1>
+            <p className={`text-sm mt-1 ${isDark ? "text-zinc-500" : "text-zinc-500"}`}>
+              {isBn ? 'সমস্ত নিবন্ধিত শিক্ষার্থী দেখুন এবং পরিচালনা করুন' : 'View and manage all registered students'}
+            </p>
+          </div>
+          <Link
+            href="/super-admin/bulk-registration"
+            className="inline-flex items-center justify-center gap-2 h-9 px-4 rounded-md text-xs font-semibold bg-brand-accent text-brand-accent-fg hover:opacity-90 transition-opacity shrink-0"
+          >
+            <UserPlus className="h-4 w-4" />
+            {isBn ? 'বাল্ক নিবন্ধন' : 'Bulk Register Students'}
+          </Link>
         </div>
         {/* Metric Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
