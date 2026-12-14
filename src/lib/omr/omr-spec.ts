@@ -42,8 +42,12 @@ export interface OmrSheetView {
   roll?: string;
   /** Optional 10-digit registration number */
   registrationNumber?: string;
-  /** Student name for "পরীক্ষার্থীর নাম" box */
+  /** Student name for "পরীক্ষার্থীর নাম" / header info box */
   studentName?: string;
+  /** Student class for "শ্রেণিঃ" header box */
+  className?: string;
+  /** Exam date for "তারিখঃ" header box (defaults to blank dotted line if unset) */
+  examDate?: string;
   /** Class & institution helper line shown inside candidate box */
   studentMeta?: string;
   /** Whether to bubble subjectCode / roll / registrationNumber circles solidly */
@@ -51,6 +55,23 @@ export interface OmrSheetView {
   /** QR payload URL/text */
   qrText: string;
 }
+
+export const OMR_INFO_STRIP_Y1 = 216;
+export const OMR_INFO_STRIP_Y2 = 270;
+
+export interface OmrInfoBoxSpec {
+  x1: number;
+  x2: number;
+  label: string;
+  field: "studentName" | "className" | "subjectName" | "examDate";
+}
+
+export const OMR_SECTION1_INFO_BOXES: readonly OmrInfoBoxSpec[] = [
+  { x1: 188, x2: 508, label: "নামঃ", field: "studentName" },
+  { x1: 508, x2: 698, label: "শ্রেণিঃ", field: "className" },
+  { x1: 698, x2: 968, label: "বিষয়ঃ", field: "subjectName" },
+  { x1: 968, x2: 1180, label: "তারিখঃ", field: "examDate" },
+];
 
 export const OMR_TIMING_GROUPS: Array<[number, string]> = [
   [196, "■■"],

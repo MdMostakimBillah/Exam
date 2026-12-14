@@ -4,12 +4,15 @@ import {
   OMR_A4_H_MM,
   OMR_A4_W_MM,
   OMR_BENGALI_QUESTION_NUMS,
+  OMR_INFO_STRIP_Y1,
+  OMR_INFO_STRIP_Y2,
   OMR_INK,
   OMR_OFFSET_X,
   OMR_OFFSET_Y,
   OMR_PINK,
   OMR_PX_PER_MM,
   OMR_RED,
+  OMR_SECTION1_INFO_BOXES,
   OMR_TIMING_GROUPS,
   OMR_UNIFORM_SCALE,
   fitCodeDigits,
@@ -266,6 +269,53 @@ function drawTimingMarks(ctx: CanvasRenderingContext2D, y1: number, y2: number, 
   }
 }
 
+function drawSection1InfoBoxes(ctx: CanvasRenderingContext2D, view: OmrSheetView) {
+  const y1 = OMR_INFO_STRIP_Y1;
+  const y2 = OMR_INFO_STRIP_Y2;
+  const cy = (y1 + y2) / 2;
+  const dotY = y2 - 14;
+
+  for (const spec of OMR_SECTION1_INFO_BOXES) {
+    bx(ctx, spec.x1, y1, spec.x2, y2);
+
+    ctx.font = `700 16px ${FONT_BN}`;
+    ctx.fillStyle = OMR_INK;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    const labelX = spec.x1 + 10;
+    ctx.fillText(spec.label, labelX, cy + 1);
+    const labelW = ctx.measureText(spec.label).width;
+
+    const lineStartX = labelX + labelW + 6;
+    const lineEndX = spec.x2 - 10;
+    if (lineEndX > lineStartX) {
+      ctx.save();
+      ctx.setLineDash([2, 3]);
+      ctx.strokeStyle = "#333333";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(lineStartX, dotY);
+      ctx.lineTo(lineEndX, dotY);
+      ctx.stroke();
+      ctx.restore();
+
+      const val = (view[spec.field] || "").trim();
+      if (val) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(lineStartX, y1 + 2, lineEndX - lineStartX, y2 - y1 - 4);
+        ctx.clip();
+        ctx.font = `700 14px ${FONT_BN}`;
+        ctx.fillStyle = OMR_INK;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "bottom";
+        ctx.fillText(val, lineStartX + 3, dotY - 2);
+        ctx.restore();
+      }
+    }
+  }
+}
+
 function drawTitles(ctx: CanvasRenderingContext2D, cx: number, y: number, view: OmrSheetView) {
   tx(ctx, cx, y, view.title1, 22);
   tx(ctx, cx, y + 34, view.title2, 20);
@@ -368,7 +418,7 @@ export function renderOmrSheetOnCanvas(
   // ── SECTION 1: Candidate & Invigilator OMR Part ────────────────────────
   drawQrCode(ctx, QRCodeMod, 190, 108, 100, view.qrText);
   drawTitles(ctx, 683, 131, view);
-  drawTimingMarks(ctx, 216, 270, 0, 259);
+  drawSection1InfoBoxes(ctx, view);
 
   // Subject code (3 digits)
   const subDigits = fitCodeDigits(view.subjectCode, 3);

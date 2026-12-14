@@ -5,6 +5,8 @@ import {
   OMR_A4_H_MM,
   OMR_A4_W_MM,
   OMR_BENGALI_QUESTION_NUMS,
+  OMR_INFO_STRIP_Y1,
+  OMR_INFO_STRIP_Y2,
   OMR_INK,
   OMR_OFFSET_X,
   OMR_OFFSET_Y,
@@ -12,6 +14,7 @@ import {
   OMR_RED,
   OMR_REF_H,
   OMR_REF_W,
+  OMR_SECTION1_INFO_BOXES,
   OMR_TIMING_GROUPS,
   OMR_UNIFORM_SCALE,
   fitCodeDigits,
@@ -232,6 +235,69 @@ function TimingBox({
   );
 }
 
+function Section1InfoBoxes({ view }: { view: OmrSheetView }) {
+  const h = OMR_INFO_STRIP_Y2 - OMR_INFO_STRIP_Y1;
+  return (
+    <>
+      {OMR_SECTION1_INFO_BOXES.map((spec) => {
+        const val = (view[spec.field] || "").trim();
+        return (
+          <div
+            key={spec.field}
+            style={{
+              position: "absolute",
+              left: `${spec.x1}px`,
+              top: `${OMR_INFO_STRIP_Y1}px`,
+              width: `${spec.x2 - spec.x1}px`,
+              height: `${h}px`,
+              border: `1.6px solid ${OMR_RED}`,
+              boxSizing: "border-box",
+              display: "flex",
+              alignItems: "center",
+              gap: "6px",
+              padding: "0 10px",
+              fontFamily: FONT_BN,
+              color: OMR_INK,
+            }}
+          >
+            <span
+              style={{
+                fontWeight: 700,
+                fontSize: "16px",
+                lineHeight: 1.2,
+                whiteSpace: "nowrap",
+                flexShrink: 0,
+              }}
+            >
+              {spec.label}
+            </span>
+            <span
+              style={{
+                flex: 1,
+                minWidth: 0,
+                height: "22px",
+                borderBottom: "1.5px dotted #333333",
+                display: "flex",
+                alignItems: "flex-end",
+                paddingLeft: "3px",
+                paddingBottom: "2px",
+                fontWeight: 700,
+                fontSize: "14px",
+                lineHeight: 1.1,
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+              }}
+            >
+              {val}
+            </span>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
 function Titles({ cx, y, view }: { cx: number; y: number; view: OmrSheetView }) {
   return (
     <>
@@ -367,7 +433,7 @@ export function OmrSheetTemplate({
         {/* ── SECTION 1 ─────────────────────────────────────────────────── */}
         <QrBlock x={190} y={108} sz={100} qrDataUrl={qrDataUrl} />
         <Titles cx={683} y={131} view={view} />
-        <TimingBox y1={216} y2={270} dx={0} my={259} />
+        <Section1InfoBoxes view={view} />
 
         {/* Subject code */}
         <Box x1={188} y1={278} x2={278} y2={300} />
