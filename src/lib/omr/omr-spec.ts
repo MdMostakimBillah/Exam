@@ -56,8 +56,10 @@ export interface OmrSheetView {
   qrText: string;
 }
 
-export const OMR_INFO_STRIP_Y1 = 216;
-export const OMR_INFO_STRIP_Y2 = 270;
+export const OMR_SECTION1_INFO_Y1 = 216;
+export const OMR_SECTION1_INFO_Y2 = 270;
+export const OMR_SECTION2_INFO_Y1 = 677;
+export const OMR_SECTION2_INFO_Y2 = 722;
 
 export interface OmrInfoBoxSpec {
   x1: number;
@@ -71,6 +73,12 @@ export const OMR_SECTION1_INFO_BOXES: readonly OmrInfoBoxSpec[] = [
   { x1: 608, x2: 768, label: "শ্রেণিঃ", field: "className" },
   { x1: 768, x2: 998, label: "বিষয়ঃ", field: "subjectName" },
   { x1: 998, x2: 1180, label: "তারিখঃ", field: "examDate" },
+];
+
+export const OMR_SECTION2_INFO_BOXES: readonly OmrInfoBoxSpec[] = [
+  { x1: 188, x2: 468, label: "শ্রেণিঃ", field: "className" },
+  { x1: 468, x2: 868, label: "বিষয়ঃ", field: "subjectName" },
+  { x1: 868, x2: 1180, label: "তারিখঃ", field: "examDate" },
 ];
 
 export const OMR_TIMING_GROUPS: Array<[number, string]> = [

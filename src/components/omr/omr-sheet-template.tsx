@@ -5,8 +5,6 @@ import {
   OMR_A4_H_MM,
   OMR_A4_W_MM,
   OMR_BENGALI_QUESTION_NUMS,
-  OMR_INFO_STRIP_Y1,
-  OMR_INFO_STRIP_Y2,
   OMR_INK,
   OMR_OFFSET_X,
   OMR_OFFSET_Y,
@@ -15,10 +13,16 @@ import {
   OMR_REF_H,
   OMR_REF_W,
   OMR_SECTION1_INFO_BOXES,
+  OMR_SECTION1_INFO_Y1,
+  OMR_SECTION1_INFO_Y2,
+  OMR_SECTION2_INFO_BOXES,
+  OMR_SECTION2_INFO_Y1,
+  OMR_SECTION2_INFO_Y2,
   OMR_TIMING_GROUPS,
   OMR_UNIFORM_SCALE,
   fitCodeDigits,
   formatSerialDigits,
+  type OmrInfoBoxSpec,
   type OmrSheetView,
 } from "@/lib/omr/omr-spec";
 
@@ -235,11 +239,21 @@ function TimingBox({
   );
 }
 
-function Section1InfoBoxes({ view }: { view: OmrSheetView }) {
-  const h = OMR_INFO_STRIP_Y2 - OMR_INFO_STRIP_Y1;
+function InfoBoxesRow({
+  view,
+  boxes,
+  y1,
+  y2,
+}: {
+  view: OmrSheetView;
+  boxes: readonly OmrInfoBoxSpec[];
+  y1: number;
+  y2: number;
+}) {
+  const h = y2 - y1;
   return (
     <>
-      {OMR_SECTION1_INFO_BOXES.map((spec) => {
+      {boxes.map((spec) => {
         const val = (view[spec.field] || "").trim();
         return (
           <div
@@ -247,7 +261,7 @@ function Section1InfoBoxes({ view }: { view: OmrSheetView }) {
             style={{
               position: "absolute",
               left: `${spec.x1}px`,
-              top: `${OMR_INFO_STRIP_Y1}px`,
+              top: `${y1}px`,
               width: `${spec.x2 - spec.x1}px`,
               height: `${h}px`,
               border: `1.6px solid ${OMR_RED}`,
@@ -433,7 +447,12 @@ export function OmrSheetTemplate({
         {/* ── SECTION 1 ─────────────────────────────────────────────────── */}
         <QrBlock x={190} y={108} sz={100} qrDataUrl={qrDataUrl} />
         <Titles cx={683} y={131} view={view} />
-        <Section1InfoBoxes view={view} />
+        <InfoBoxesRow
+          view={view}
+          boxes={OMR_SECTION1_INFO_BOXES}
+          y1={OMR_SECTION1_INFO_Y1}
+          y2={OMR_SECTION1_INFO_Y2}
+        />
 
         {/* Subject code */}
         <Box x1={188} y1={278} x2={278} y2={300} />
@@ -593,7 +612,12 @@ export function OmrSheetTemplate({
 
         {/* ── SECTION 2 ─────────────────────────────────────────────────── */}
         <Titles cx={683} y={597} view={view} />
-        <TimingBox y1={677} y2={722} dx={10} my={713} />
+        <InfoBoxesRow
+          view={view}
+          boxes={OMR_SECTION2_INFO_BOXES}
+          y1={OMR_SECTION2_INFO_Y1}
+          y2={OMR_SECTION2_INFO_Y2}
+        />
 
         <Box x1={188} y1={725} x2={278} y2={806} />
         <Label cx={233} cy={763} text="বিষয় কোড" size={19} />

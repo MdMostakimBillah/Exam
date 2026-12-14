@@ -4,8 +4,6 @@ import {
   OMR_A4_H_MM,
   OMR_A4_W_MM,
   OMR_BENGALI_QUESTION_NUMS,
-  OMR_INFO_STRIP_Y1,
-  OMR_INFO_STRIP_Y2,
   OMR_INK,
   OMR_OFFSET_X,
   OMR_OFFSET_Y,
@@ -13,10 +11,16 @@ import {
   OMR_PX_PER_MM,
   OMR_RED,
   OMR_SECTION1_INFO_BOXES,
+  OMR_SECTION1_INFO_Y1,
+  OMR_SECTION1_INFO_Y2,
+  OMR_SECTION2_INFO_BOXES,
+  OMR_SECTION2_INFO_Y1,
+  OMR_SECTION2_INFO_Y2,
   OMR_TIMING_GROUPS,
   OMR_UNIFORM_SCALE,
   fitCodeDigits,
   formatSerialDigits,
+  type OmrInfoBoxSpec,
   type OmrSheetView,
 } from "@/lib/omr/omr-spec";
 import { waitForFonts, waitForImages } from "@/lib/pdf/admit-card-pdf";
@@ -269,13 +273,17 @@ function drawTimingMarks(ctx: CanvasRenderingContext2D, y1: number, y2: number, 
   }
 }
 
-function drawSection1InfoBoxes(ctx: CanvasRenderingContext2D, view: OmrSheetView) {
-  const y1 = OMR_INFO_STRIP_Y1;
-  const y2 = OMR_INFO_STRIP_Y2;
+function drawInfoBoxesRow(
+  ctx: CanvasRenderingContext2D,
+  view: OmrSheetView,
+  boxes: readonly OmrInfoBoxSpec[],
+  y1: number,
+  y2: number
+) {
   const cy = (y1 + y2) / 2;
-  const dotY = y2 - 14;
+  const dotY = y2 - Math.round((y2 - y1) * 0.26);
 
-  for (const spec of OMR_SECTION1_INFO_BOXES) {
+  for (const spec of boxes) {
     bx(ctx, spec.x1, y1, spec.x2, y2);
 
     ctx.font = `700 16px ${FONT_BN}`;
@@ -418,7 +426,7 @@ export function renderOmrSheetOnCanvas(
   // ── SECTION 1: Candidate & Invigilator OMR Part ────────────────────────
   drawQrCode(ctx, QRCodeMod, 190, 108, 100, view.qrText);
   drawTitles(ctx, 683, 131, view);
-  drawSection1InfoBoxes(ctx, view);
+  drawInfoBoxesRow(ctx, view, OMR_SECTION1_INFO_BOXES, OMR_SECTION1_INFO_Y1, OMR_SECTION1_INFO_Y2);
 
   // Subject code (3 digits)
   const subDigits = fitCodeDigits(view.subjectCode, 3);
@@ -510,7 +518,7 @@ export function renderOmrSheetOnCanvas(
 
   // ── SECTION 2: Examiner / Scrutinizer / Head Examiner Part ────────────
   drawTitles(ctx, 683, 597, view);
-  drawTimingMarks(ctx, 677, 722, 10, 713);
+  drawInfoBoxesRow(ctx, view, OMR_SECTION2_INFO_BOXES, OMR_SECTION2_INFO_Y1, OMR_SECTION2_INFO_Y2);
 
   bx(ctx, 188, 725, 278, 806);
   tx(ctx, 233, 763, "বিষয় কোড", 19);
