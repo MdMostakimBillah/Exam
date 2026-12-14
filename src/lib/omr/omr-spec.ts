@@ -107,8 +107,64 @@ export function fitCodeDigits(raw: string | undefined, len: number): string[] {
   return padded.split("");
 }
 
-/** Deterministic 7-digit serial string from sheet index or registration number. */
+/** Format 7-digit serial string into individual digit cells. */
 export function formatSerialDigits(serial: string): string[] {
-  const digits = (serial || "1000001").replace(/\D/g, "").slice(-7).padStart(7, "0");
+  const digits = (serial || "0000000").replace(/\D/g, "").slice(-7).padStart(7, "0");
   return digits.split("");
+}
+
+function randomIntInRange(min: number, max: number): number {
+  const span = max - min + 1;
+  if (typeof globalThis !== "undefined" && globalThis.crypto?.getRandomValues) {
+    const limit = Math.floor(0x100000000 / span) * span;
+    const arr = new Uint32Array(1);
+    while (true) {
+      globalThis.crypto.getRandomValues(arr);
+      if (arr[0] < limit) return min + (arr[0] % span);
+    }
+  }
+  return min + Math.floor(Math.random() * span);
+}
+
+function isComplexSerial(s: string): boolean {
+  if (new Set(s).size < 4) return false;
+  if (/(\d)\1\1/.test(s)) return false;
+  for (let i = 0; i <= s.length - 4; i++) {
+    const d0 = s.charCodeAt(i);
+    const d1 = s.charCodeAt(i + 1);
+    const d2 = s.charCodeAt(i + 2);
+    const d3 = s.charCodeAt(i + 3);
+    if (
+      (d1 === d0 + 1 && d2 === d1 + 1 && d3 === d2 + 1) ||
+      (d1 === d0 - 1 && d2 === d1 - 1 && d3 === d2 - 1)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Generate `count` unique, high-entropy random 7-digit OMR serial numbers. */
+export function generateComplexUniqueSerials(count: number): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  let attempts = 0;
+  const maxAttempts = Math.max(200, count * 30);
+
+  while (out.length < count && attempts < maxAttempts) {
+    attempts += 1;
+    const candidate = String(randomIntInRange(1000000, 9999999));
+    if (seen.has(candidate) || !isComplexSerial(candidate)) continue;
+    seen.add(candidate);
+    out.push(candidate);
+  }
+
+  while (out.length < count) {
+    const candidate = String(randomIntInRange(1000000, 9999999));
+    if (!seen.has(candidate)) {
+      seen.add(candidate);
+      out.push(candidate);
+    }
+  }
+  return out;
 }

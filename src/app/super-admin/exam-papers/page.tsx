@@ -21,7 +21,7 @@ import { useBranding, BRANDING_DEFAULTS, type BrandingSettings } from "@/lib/sto
 import { openPrintWindow } from "@/lib/pdf/admit-card-pdf";
 import { exportOmrSheetsPdf, printOmrSheets } from "@/lib/pdf/omr-sheet-canvas";
 import { OmrSheetTemplate } from "@/components/omr/omr-sheet-template";
-import type { OmrSheetView } from "@/lib/omr/omr-spec";
+import { generateComplexUniqueSerials, type OmrSheetView } from "@/lib/omr/omr-spec";
 import type { AdmitCard } from "@/lib/types";
 import {
   FileSpreadsheet,
@@ -88,7 +88,6 @@ export default function ExamPapersOmrPage() {
   // Blank mode controls (1..200)
   const [blankCount, setBlankCount] = useState(50);
   const [blankCountText, setBlankCountText] = useState("50");
-  const [startSerial, setStartSerial] = useState("1000001");
 
   // Editable 3 OMR header titles (auto-synced to brand + exam unless edited)
   const [title1, setTitle1] = useState("");
@@ -217,54 +216,52 @@ export default function ExamPapersOmrPage() {
     selection.toggleAll();
   };
 
-  // Assemble OmrSheetView for student or blank sheet
-  const buildOmrViewForCard = (card: AdmitCard, idx: number): OmrSheetView => {
+  // Assemble OmrSheetView list with unique complex 7-digit random serial per page
+  const buildStudentOmrViews = (items: AdmitCard[]): OmrSheetView[] => {
     const origin = typeof window !== "undefined" ? window.location.origin : "";
-    const qrText = card.qrCode?.startsWith("/")
-      ? `${origin}${card.qrCode}`
-      : card.qrCode || `${origin}/result?reg=${card.registrationNumber}`;
-    const baseSerial = Number(startSerial.replace(/\D/g, "")) || 1000001;
-    const serial = card.registrationNumber
-      ? card.registrationNumber.replace(/\D/g, "").slice(-7).padStart(7, "0")
-      : String(baseSerial + idx).padStart(7, "0");
+    const serials = generateComplexUniqueSerials(items.length);
+    return items.map((card, idx) => {
+      const serial = serials[idx];
+      const baseQr = card.qrCode?.startsWith("/")
+        ? `${origin}${card.qrCode}`
+        : card.qrCode || `${origin}/result?reg=${card.registrationNumber}`;
+      const qrText = baseQr.includes("?") ? `${baseQr}&omr=${serial}` : `${baseQr}?omr=${serial}`;
 
-    return {
-      key: card.id,
-      title1: title1 || defaultTitle1,
-      title2: title2 || defaultTitle2,
-      title3: title3 || defaultTitle3,
-      serialNumber: serial,
-      subjectCode: selectedSubject?.code || "",
-      subjectName: selectedSubject?.name || "",
-      roll: card.roll,
-      registrationNumber: card.registrationNumber,
-      studentName: card.studentName,
-      className: card.className,
-      studentMeta: `${card.className}${card.institutionName ? ` · ${card.institutionName}` : ""}`,
-      fillBubbles,
-      qrText,
-    };
-  };
-
-  const buildBlankOmrViews = (count: number): OmrSheetView[] => {
-    const clamped = Math.max(MIN_OMR_DOWNLOAD, Math.min(MAX_OMR_DOWNLOAD, count));
-    const baseSerial = Number(startSerial.replace(/\D/g, "")) || 1000001;
-    const origin = typeof window !== "undefined" ? window.location.origin : "";
-    return Array.from({ length: clamped }, (_, i) => {
-      const serial = String(baseSerial + i).padStart(7, "0");
       return {
-        key: `blank-${serial}-${i}`,
+        key: `${card.id}-${serial}`,
         title1: title1 || defaultTitle1,
         title2: title2 || defaultTitle2,
         title3: title3 || defaultTitle3,
         serialNumber: serial,
-        className: className || "",
         subjectCode: selectedSubject?.code || "",
         subjectName: selectedSubject?.name || "",
-        fillBubbles: Boolean(selectedSubject?.code && fillBubbles),
-        qrText: `${origin}/result?omr=${serial}`,
+        roll: card.roll,
+        registrationNumber: card.registrationNumber,
+        studentName: card.studentName,
+        className: card.className,
+        studentMeta: `${card.className}${card.institutionName ? ` · ${card.institutionName}` : ""}`,
+        fillBubbles,
+        qrText,
       };
     });
+  };
+
+  const buildBlankOmrViews = (count: number): OmrSheetView[] => {
+    const clamped = Math.max(MIN_OMR_DOWNLOAD, Math.min(MAX_OMR_DOWNLOAD, count));
+    const serials = generateComplexUniqueSerials(clamped);
+    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    return serials.map((serial, i) => ({
+      key: `blank-${serial}-${i}`,
+      title1: title1 || defaultTitle1,
+      title2: title2 || defaultTitle2,
+      title3: title3 || defaultTitle3,
+      serialNumber: serial,
+      className: className || "",
+      subjectCode: selectedSubject?.code || "",
+      subjectName: selectedSubject?.name || "",
+      fillBubbles: Boolean(selectedSubject?.code && fillBubbles),
+      qrText: `${origin}/result?omr=${serial}`,
+    }));
   };
 
   // Preview + Export state
@@ -460,7 +457,7 @@ export default function ExamPapersOmrPage() {
 
   const handleBulkStudentPdf = () => {
     if (selectedCards.length === 0) return;
-    const views = selectedCards.map((c, idx) => buildOmrViewForCard(c, idx));
+    const views = buildStudentOmrViews(selectedCards);
     const fname = `omr-front-pages-${exam?.code || "exam"}-${views.length}.pdf`.replace(/[^\w.-]+/g, "-");
     selection.clear();
     void handleDownloadPdf(views, fname);
@@ -468,7 +465,7 @@ export default function ExamPapersOmrPage() {
 
   const handleBulkStudentPrint = () => {
     if (selectedCards.length === 0) return;
-    const views = selectedCards.map((c, idx) => buildOmrViewForCard(c, idx));
+    const views = buildStudentOmrViews(selectedCards);
     selection.clear();
     void handlePrintViews(views);
   };
@@ -655,13 +652,19 @@ export default function ExamPapersOmrPage() {
                 </div>
               ) : (
                 <div>
-                  <label className={labelCls}>{bi("শুরুর সিরিয়াল নম্বর (৭ ডিজিট)", "Start Serial No (7 digits)")}</label>
-                  <Input
-                    value={startSerial}
-                    onChange={(e) => setStartSerial(e.target.value.replace(/\D/g, "").slice(0, 7))}
-                    placeholder="1000001"
-                    className={inputCls}
-                  />
+                  <label className={labelCls}>{bi("সিরিয়াল নম্বর মোড", "Serial Number Mode")}</label>
+                  <div
+                    className={`flex items-center justify-between h-10 px-3 rounded-md border text-xs ${
+                      isDark ? "border-white/[0.08] bg-white/[0.03] text-zinc-300" : "border-zinc-200 bg-zinc-50 text-zinc-700"
+                    }`}
+                  >
+                    <span className="font-medium truncate">
+                      {bi("প্রতি পাতায় র‍্যান্ডম ও অনন্য (৭ ডিজিট)", "Unique Random 7-Digit Per Page")}
+                    </span>
+                    <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 shrink-0">
+                      AUTO
+                    </span>
+                  </div>
                 </div>
               )}
             </div>
@@ -830,8 +833,7 @@ export default function ExamPapersOmrPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {paginatedCards.map((c, idx) => {
-                      const rowIndex = (safePage - 1) * pageSize + idx;
+                    {paginatedCards.map((c) => {
                       return (
                       <TableRow key={c.id}>
                         <TableCell>
@@ -860,7 +862,7 @@ export default function ExamPapersOmrPage() {
                             <button
                               className={actionBtn}
                               title={bi("প্রিভিউ", "Preview")}
-                              onClick={() => void handlePreviewView(buildOmrViewForCard(c, rowIndex))}
+                              onClick={() => void handlePreviewView(buildStudentOmrViews([c])[0])}
                             >
                               <Eye className="h-4 w-4" />
                             </button>
@@ -870,7 +872,7 @@ export default function ExamPapersOmrPage() {
                               title={bi("পিডিএফ ডাউনলোড", "Download PDF")}
                               onClick={() =>
                                 void handleDownloadPdf(
-                                  [buildOmrViewForCard(c, rowIndex)],
+                                  buildStudentOmrViews([c]),
                                   `omr-${c.registrationNumber || c.roll}.pdf`
                                 )
                               }
@@ -881,7 +883,7 @@ export default function ExamPapersOmrPage() {
                               className={actionBtn}
                               disabled={isExporting}
                               title={bi("প্রিন্ট", "Print")}
-                              onClick={() => void handlePrintViews([buildOmrViewForCard(c, rowIndex)])}
+                              onClick={() => void handlePrintViews(buildStudentOmrViews([c]))}
                             >
                               <Printer className="h-4 w-4" />
                             </button>
