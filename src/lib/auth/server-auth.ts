@@ -3,7 +3,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { createClient as createAdminClient } from "@supabase/supabase-js";
 import { headers } from "next/headers";
-import { syncInstitutionCredentialForUser } from "./credential-vault";
 
 // Lockout bookkeeping runs on the SERVICE ROLE client. These RPCs write to
 // login_attempts and read it back, so they must NOT be reachable through the
@@ -217,8 +216,6 @@ export async function changePassword(currentPassword: string, newPassword: strin
   if (updateError) {
     return { success: false, error: updateError.message };
   }
-
-  await syncInstitutionCredentialForUser(supabaseAdmin, user.id, newPassword);
 
   return { success: true };
 }

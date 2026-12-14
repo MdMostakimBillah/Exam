@@ -13,12 +13,7 @@ import { usePaymentsByInstitution } from "@/lib/storage/payments";
 import { useResultsByInstitution } from "@/lib/storage/results";
 import { useCertificatesByInstitution } from "@/lib/storage/certificates";
 import { Student, Registration } from "@/lib/types";
-import { Building2, Users, CreditCard, Award, ArrowLeft, Mail, Phone, MapPin, Calendar, FileCheck, FileText, Edit, ListChecks, RotateCcw, Save, SlidersHorizontal, KeyRound } from "lucide-react";
-import {
-  useInstitutionPasswords,
-  InstitutionPasswordDisplay,
-  SetInstitutionPasswordModal,
-} from "@/components/institutions/InstitutionPasswordControls";
+import { Building2, Users, CreditCard, Award, ArrowLeft, Mail, Phone, MapPin, Calendar, FileCheck, FileText, Edit, ListChecks, RotateCcw, Save, SlidersHorizontal } from "lucide-react";
 import { Modal, ModalFooter } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -59,14 +54,10 @@ export default function InstitutionDetailPage() {
   const [updating, setUpdating] = useState(false);
   const [rollRangeDraft, setRollRangeDraft] = useState<{ id: string; from: string; to: string } | null>(null);
   const [manageRangesOpen, setManageRangesOpen] = useState(false);
-  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
 
   useEffect(() => { setMounted(true); }, []);
 
   const { data: inst } = useInstitutionById(params.id as string);
-  const singleInstIds = useMemo(() => (inst?.id ? [inst.id] : []), [inst?.id]);
-  const { data: passwordsRes } = useInstitutionPasswords(singleInstIds);
-  const storedPassword = inst?.id ? passwordsRes?.passwords?.[inst.id] : undefined;
   const { data: students = [] } = useStudentsByInstitution(inst?.id || '');
   // Fetch enough registrations (newest first) to derive each student's
   // actual status from their latest application
@@ -520,26 +511,14 @@ export default function InstitutionDetailPage() {
                   <Mail className={`h-4 w-4 ${iconColor} mt-0.5`} />
                   <div>
                     <p className={`text-[10px] ${isDark ? 'text-zinc-500' : 'text-zinc-400'}`}>{isBn ? 'ইমেইল' : 'Email'}</p>
-                    <p className={`text-[11px] ${isDark ? 'text-zinc-300' : 'text-zinc-600'}`}>{inst.email || '-'}</p>
-                  </div>
-                </div>
-                <div className="flex items-start gap-3">
-                  <KeyRound className={`h-4 w-4 ${iconColor} mt-0.5`} />
-                  <div className="min-w-0">
-                    <p className={`text-[10px] mb-0.5 ${isDark ? 'text-zinc-500' : 'text-zinc-400'}`}>{isBn ? 'লগইন পাসওয়ার্ড' : 'Login Password'}</p>
-                    <InstitutionPasswordDisplay
-                      password={storedPassword}
-                      isDark={isDark}
-                      isBn={isBn}
-                      onRequestReset={() => setPasswordModalOpen(true)}
-                    />
+                    <p className={`text-[11px] ${isDark ? 'text-zinc-300' : 'text-zinc-600'}`}>{inst.email}</p>
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
                   <Phone className={`h-4 w-4 ${iconColor} mt-0.5`} />
                   <div>
                     <p className={`text-[10px] ${isDark ? 'text-zinc-500' : 'text-zinc-400'}`}>{isBn ? 'ফোন' : 'Phone'}</p>
-                    <p className={`text-[11px] ${isDark ? 'text-zinc-300' : 'text-zinc-600'}`}>{inst.phone || '-'}</p>
+                    <p className={`text-[11px] ${isDark ? 'text-zinc-300' : 'text-zinc-600'}`}>{inst.phone}</p>
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
@@ -553,10 +532,7 @@ export default function InstitutionDetailPage() {
                   <Calendar className={`h-4 w-4 ${iconColor} mt-0.5`} />
                   <div>
                     <p className={`text-[10px] ${isDark ? 'text-zinc-500' : 'text-zinc-400'}`}>{isBn ? 'যোগাযোগ ব্যক্তি' : 'Contact Person'}</p>
-                    <p className={`text-[11px] ${isDark ? 'text-zinc-300' : 'text-zinc-600'}`}>
-                      {inst.contactPerson || '-'}
-                      {inst.contactPersonPhone ? ` (${inst.contactPersonPhone})` : ''}
-                    </p>
+                    <p className={`text-[11px] ${isDark ? 'text-zinc-300' : 'text-zinc-600'}`}>{inst.contactPerson}</p>
                   </div>
                 </div>
               </div>
@@ -847,10 +823,6 @@ export default function InstitutionDetailPage() {
               <label className={`block text-xs mb-1 ${isDark ? 'text-zinc-400' : 'text-zinc-600'}`}>{isBn ? 'যোগাযোগ ব্যক্তি' : 'Contact Person'}</label>
               <Input value={editForm.contactPerson} onChange={(e) => setEditForm({ ...editForm, contactPerson: e.target.value })} placeholder={isBn ? 'ব্যক্তির নাম' : 'Contact person'} />
             </div>
-            <div className="col-span-2 sm:col-span-1">
-              <label className={`block text-xs mb-1 ${isDark ? 'text-zinc-400' : 'text-zinc-600'}`}>{isBn ? 'যোগাযোগ ফোন' : 'Contact Phone'}</label>
-              <Input value={editForm.contactPersonPhone} onChange={(e) => setEditForm({ ...editForm, contactPersonPhone: e.target.value })} placeholder={isBn ? 'ব্যক্তির ফোন' : 'Contact phone'} />
-            </div>
             <div className="col-span-2">
               <label className={`block text-xs mb-1 ${isDark ? 'text-zinc-400' : 'text-zinc-600'}`}>{isBn ? 'ঠিকানা' : 'Address'}</label>
               <Input value={editForm.address} onChange={(e) => setEditForm({ ...editForm, address: e.target.value })} placeholder={isBn ? 'ঠিকানা' : 'Address'} />
@@ -889,21 +861,6 @@ export default function InstitutionDetailPage() {
           isDark={isDark}
           isBn={isBn}
           saving={updateInstitution.isPending}
-        />
-
-        <SetInstitutionPasswordModal
-          institution={
-            passwordModalOpen && inst
-              ? {
-                  id: inst.id,
-                  name: isBn ? inst.name : (inst.nameEn || inst.name),
-                  email: inst.email,
-                }
-              : null
-          }
-          onClose={() => setPasswordModalOpen(false)}
-          isDark={isDark}
-          isBn={isBn}
         />
       </div>
     </div>

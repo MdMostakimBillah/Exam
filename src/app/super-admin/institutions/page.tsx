@@ -13,12 +13,7 @@ import { createInstitutionWithAccountServer } from "@/lib/auth/institution-actio
 import { useInstitutionStudentCounts } from "@/lib/storage/students";
 import { useCurrentSession } from "@/lib/storage/sessions";
 import { Institution } from "@/lib/types";
-import { Building2, Search, Users, Mail, Phone, Trash2, Eye, Check, X, Ban, Plus, FileDown, Edit, Lock, Unlock, KeyRound, AlertTriangle } from "lucide-react";
-import {
-  useInstitutionPasswords,
-  InstitutionPasswordDisplay,
-  SetInstitutionPasswordModal,
-} from "@/components/institutions/InstitutionPasswordControls";
+import { Building2, Search, Users, Mail, Phone, Trash2, Eye, Check, X, Ban, Plus, FileDown, Edit, Lock, Unlock } from "lucide-react";
 import { formatRollRangeLabel } from "@/lib/marks/roll-range";
 import { TableActionMenu, TableActionItem, TableActionDivider } from "@/components/ui/table-action-menu";
 import { Modal, ModalFooter } from "@/components/ui/modal";
@@ -60,15 +55,11 @@ export default function InstitutionsPage() {
     contactPersonPhone: "",
   });
   const [updating, setUpdating] = useState(false);
-  const [passwordTarget, setPasswordTarget] = useState<{ id: string; name: string; email?: string } | null>(null);
 
   useEffect(() => { setMounted(true); }, []);
   useUrlSearchSync(setSearch);
 
   const { data: institutions = [], isFetching, error: institutionsError } = useInstitutions();
-  const institutionIds = useMemo(() => institutions.map((i) => i.id), [institutions]);
-  const { data: passwordsRes } = useInstitutionPasswords(institutionIds);
-  const storedPasswords = passwordsRes?.passwords ?? {};
   const queryClient = useQueryClient();
   const updateInstitutionMutation = useUpdateInstitution();
   const deleteInstitutionMutation = useDeleteInstitution();
@@ -83,15 +74,8 @@ export default function InstitutionsPage() {
   // the table, the search box and the exported PDF.
   const instName = useInstitutionName();
   const filtered = useMemo(() => institutions.filter(i => {
-    const q = search.toLowerCase().trim();
-    const matchesSearch = !q
-      || i.name.toLowerCase().includes(q)
-      || (i.nameEn || "").toLowerCase().includes(q)
-      || i.code.toLowerCase().includes(q)
-      || (i.email || "").toLowerCase().includes(q)
-      || (i.phone || "").toLowerCase().includes(q)
-      || (i.contactPerson || "").toLowerCase().includes(q)
-      || (i.contactPersonPhone || "").toLowerCase().includes(q);
+    const q = search.toLowerCase();
+    const matchesSearch = i.name.toLowerCase().includes(q) || (i.nameEn || "").toLowerCase().includes(q) || i.code.toLowerCase().includes(q);
     const matchesStatus = !statusFilter || i.status === statusFilter;
     return matchesSearch && matchesStatus;
   }), [institutions, search, statusFilter]);
@@ -263,10 +247,7 @@ export default function InstitutionsPage() {
       resetForm();
       setShowCreateModal(false);
       setRefreshKey(k => k + 1);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["institutions"] }),
-        queryClient.invalidateQueries({ queryKey: ["institution-passwords"] }),
-      ]);
+      await queryClient.invalidateQueries({ queryKey: ["institutions"] });
       toast("success", isBn
         ? "প্রতিষ্ঠান তৈরি হয়েছে — এই ইমেইল ও পাসওয়ার্ড দিয়ে সরাসরি লগইন করা যাবে (কোনো ইমেইল যাচাই নেই)"
         : "Institution created — log in with its email & password (no email verification)");
@@ -331,7 +312,7 @@ export default function InstitutionsPage() {
             <div className="relative flex-1">
               <Search className={`absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 ${isDark ? "text-zinc-500" : "text-zinc-400"}`} />
               <Input
-                placeholder={isBn ? "নাম, কোড, ইমেইল বা ফোন দিয়ে অনুসন্ধান..." : "Search by name, code, email or phone..."}
+                placeholder={isBn ? "নাম বা কোড দিয়ে অনুসন্ধান..." : "Search by name or code..."}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className={`pl-10 ${isDark ? "bg-white/[0.04] border-white/[0.06]" : "bg-zinc-50 border-zinc-200"}`}
@@ -350,19 +331,6 @@ export default function InstitutionsPage() {
             />
           </div>
         </div>
-
-        {passwordsRes?.migrationPending && (
-          <div className={`mb-4 rounded-md border px-4 py-3 text-xs flex items-start gap-2.5 ${
-            isDark ? "border-amber-500/30 bg-amber-500/10 text-amber-300" : "border-amber-200 bg-amber-50 text-amber-800"
-          }`}>
-            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-            <span>
-              {isBn
-                ? "মাইগ্রেশন 0046 এখনো চালু করা হয়নি — প্রতিষ্ঠানের পাসওয়ার্ড সংরক্ষণ ও দেখতে Supabase SQL Editor-এ supabase/migrations/0046_institution_credentials.sql চালান।"
-                : "Migration 0046 not applied yet — run supabase/migrations/0046_institution_credentials.sql in the Supabase SQL Editor to store and view institution passwords."}
-            </span>
-          </div>
-        )}
 
         {/* Table */}
         <div className={`${card}`}>
@@ -405,8 +373,7 @@ export default function InstitutionsPage() {
                   </TableHead>
                   <TableHead className={`text-[10px] font-medium uppercase tracking-wider ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'প্রতিষ্ঠান' : 'Institution'}</TableHead>
                   <TableHead className={`text-[10px] font-medium uppercase tracking-wider ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'কোড' : 'Code'}</TableHead>
-                  <TableHead className={`text-[10px] font-medium uppercase tracking-wider ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'ইমেইল ও যোগাযোগ' : 'Email & Contact'}</TableHead>
-                  <TableHead className={`text-[10px] font-medium uppercase tracking-wider ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'পাসওয়ার্ড' : 'Password'}</TableHead>
+                  <TableHead className={`text-[10px] font-medium uppercase tracking-wider hidden md:table-cell ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'যোগাযোগ' : 'Contact'}</TableHead>
                   <TableHead className={`text-[10px] font-medium uppercase tracking-wider ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'শিক্ষার্থী' : 'Students'}</TableHead>
                   <TableHead className={`text-[10px] font-medium uppercase tracking-wider hidden lg:table-cell ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'নম্বর প্রবেশ' : 'Mark Entry'}</TableHead>
                   <TableHead className={`text-[10px] font-medium uppercase tracking-wider ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'স্ট্যাটাস' : 'Status'}</TableHead>
@@ -440,34 +407,15 @@ export default function InstitutionsPage() {
                       </div>
                     </TableCell>
                     <TableCell className={`text-[11px] font-mono ${isDark ? 'text-zinc-400' : 'text-zinc-600'}`}>{inst.code}</TableCell>
-                    <TableCell>
-                      <div className="space-y-1 min-w-[180px]">
-                        <p className={`text-[11px] ${isDark ? 'text-zinc-200' : 'text-zinc-700'} flex items-center gap-1.5`}>
-                          <Mail className="h-3 w-3 shrink-0" /> {inst.email || '-'}
+                    <TableCell className="hidden md:table-cell">
+                      <div className="space-y-1">
+                        <p className={`text-[11px] ${isDark ? 'text-zinc-300' : 'text-zinc-600'} flex items-center gap-1.5`}>
+                          <Mail className="h-3 w-3" /> {inst.email}
                         </p>
                         <p className={`text-[11px] ${isDark ? 'text-zinc-300' : 'text-zinc-600'} flex items-center gap-1.5`}>
-                          <Phone className="h-3 w-3 shrink-0" /> {inst.phone || inst.contactPersonPhone || '-'}
+                          <Phone className="h-3 w-3" /> {inst.phone}
                         </p>
-                        {inst.contactPersonPhone && inst.contactPersonPhone !== inst.phone && (
-                          <p className={`text-[10px] ${isDark ? 'text-zinc-500' : 'text-zinc-500'} pl-4`}>
-                            {inst.contactPerson ? `${inst.contactPerson}: ` : ""}{inst.contactPersonPhone}
-                          </p>
-                        )}
                       </div>
-                    </TableCell>
-                    <TableCell>
-                      <InstitutionPasswordDisplay
-                        password={storedPasswords[inst.id]}
-                        isDark={isDark}
-                        isBn={isBn}
-                        onRequestReset={() =>
-                          setPasswordTarget({
-                            id: inst.id,
-                            name: instName(inst.name, inst.id),
-                            email: inst.email,
-                          })
-                        }
-                      />
                     </TableCell>
                     <TableCell className={`text-[11px] ${isDark ? 'text-zinc-300' : 'text-zinc-600'}`}>
                       <span className="flex items-center gap-1.5">
@@ -532,19 +480,6 @@ export default function InstitutionsPage() {
                         <TableActionDivider isDark={isDark} />
                         <TableActionItem onClick={() => handleStartEdit(inst)} isDark={isDark}>
                           <Edit className="h-3.5 w-3.5" /> {isBn ? 'নাম / তথ্য পরিবর্তন' : 'Edit Name / Details'}
-                        </TableActionItem>
-                        <TableActionItem
-                          onClick={() => {
-                            setPasswordTarget({
-                              id: inst.id,
-                              name: instName(inst.name, inst.id),
-                              email: inst.email,
-                            });
-                            setOpenDropdown(null);
-                          }}
-                          isDark={isDark}
-                        >
-                          <KeyRound className="h-3.5 w-3.5" /> {isBn ? 'পাসওয়ার্ড পরিবর্তন' : 'Set / Reset Password'}
                         </TableActionItem>
                         <Link href={`/super-admin/institutions/${inst.id}`} onClick={() => setOpenDropdown(null)}>
                           <TableActionItem onClick={() => {}} isDark={isDark}>
@@ -704,10 +639,6 @@ export default function InstitutionsPage() {
               <label className={`block text-xs mb-1 ${isDark ? 'text-zinc-400' : 'text-zinc-600'}`}>{isBn ? 'যোগাযোগ ব্যক্তি' : 'Contact Person'}</label>
               <Input value={editForm.contactPerson} onChange={(e) => setEditForm({ ...editForm, contactPerson: e.target.value })} placeholder={isBn ? 'ব্যক্তির নাম' : 'Contact person'} />
             </div>
-            <div className="col-span-2 sm:col-span-1">
-              <label className={`block text-xs mb-1 ${isDark ? 'text-zinc-400' : 'text-zinc-600'}`}>{isBn ? 'যোগাযোগ ফোন' : 'Contact Phone'}</label>
-              <Input value={editForm.contactPersonPhone} onChange={(e) => setEditForm({ ...editForm, contactPersonPhone: e.target.value })} placeholder={isBn ? 'ব্যক্তির ফোন' : 'Contact phone'} />
-            </div>
             <div className="col-span-2">
               <label className={`block text-xs mb-1 ${isDark ? 'text-zinc-400' : 'text-zinc-600'}`}>{isBn ? 'ঠিকানা' : 'Address'}</label>
               <Input value={editForm.address} onChange={(e) => setEditForm({ ...editForm, address: e.target.value })} placeholder={isBn ? 'ঠিকানা' : 'Address'} />
@@ -737,13 +668,6 @@ export default function InstitutionsPage() {
             </button>
           </ModalFooter>
         </Modal>
-
-        <SetInstitutionPasswordModal
-          institution={passwordTarget}
-          onClose={() => setPasswordTarget(null)}
-          isDark={isDark}
-          isBn={isBn}
-        />
       </div>
     </div>
   );
