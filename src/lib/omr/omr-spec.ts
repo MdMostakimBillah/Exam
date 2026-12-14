@@ -57,9 +57,9 @@ export interface OmrSheetView {
 }
 
 export const OMR_SECTION1_INFO_Y1 = 216;
-export const OMR_SECTION1_INFO_Y2 = 270;
-export const OMR_SECTION2_INFO_Y1 = 677;
-export const OMR_SECTION2_INFO_Y2 = 722;
+export const OMR_SECTION1_INFO_Y2 = 269;
+export const OMR_SECTION2_INFO_Y1 = 676;
+export const OMR_SECTION2_INFO_Y2 = 718;
 
 export interface OmrInfoBoxSpec {
   x1: number;
