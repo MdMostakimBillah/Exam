@@ -326,10 +326,18 @@ function SerialBoxes({
     <>
       {digits.map((d, i) => {
         const x = 913 + i * 33.8;
+        const isMiddle = i >= 2 && i <= 4;
         return (
           <React.Fragment key={`${y1}-${i}`}>
-            <Box x1={x} y1={y1} x2={x + 33.8} y2={y2} stroke="#dd3333" />
-            <Label cx={x + 17} cy={cy + 0.5} text={d} size={15} bold={false} font={FONT_NUM} />
+            <Box
+              x1={x}
+              y1={y1}
+              x2={x + 33.8}
+              y2={y2}
+              stroke="#dd3333"
+              style={isMiddle ? { background: "#fde8e8" } : undefined}
+            />
+            <Label cx={x + 17} cy={cy + 0.5} text={d} size={15} bold={isMiddle} font={FONT_NUM} />
           </React.Fragment>
         );
       })}

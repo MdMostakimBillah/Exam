@@ -216,17 +216,19 @@ export default function ExamPapersOmrPage() {
     selection.toggleAll();
   };
 
-  // Assemble OmrSheetView list with unique complex 7-digit random serial per page
-  const buildStudentOmrViews = (items: AdmitCard[]): OmrSheetView[] => {
+  // Shared QR payload kept identical across every generated OMR page
+  const getSharedQrText = () => {
     const origin = typeof window !== "undefined" ? window.location.origin : "";
-    const serials = generateComplexUniqueSerials(items.length);
+    const base = origin ? `${origin}/result` : "/result";
+    return exam?.code ? `${base}?exam=${encodeURIComponent(exam.code)}` : base;
+  };
+
+  // Assemble OmrSheetView list with fixed random outer digits + incrementing middle 3 digits
+  const buildStudentOmrViews = (items: AdmitCard[], reserveBatch = true): OmrSheetView[] => {
+    const sharedQrText = getSharedQrText();
+    const serials = generateComplexUniqueSerials(items.length, { reserveBatch });
     return items.map((card, idx) => {
       const serial = serials[idx];
-      const baseQr = card.qrCode?.startsWith("/")
-        ? `${origin}${card.qrCode}`
-        : card.qrCode || `${origin}/result?reg=${card.registrationNumber}`;
-      const qrText = baseQr.includes("?") ? `${baseQr}&omr=${serial}` : `${baseQr}?omr=${serial}`;
-
       return {
         key: `${card.id}-${serial}`,
         title1: title1 || defaultTitle1,
@@ -241,15 +243,15 @@ export default function ExamPapersOmrPage() {
         className: card.className,
         studentMeta: `${card.className}${card.institutionName ? ` · ${card.institutionName}` : ""}`,
         fillBubbles,
-        qrText,
+        qrText: sharedQrText,
       };
     });
   };
 
-  const buildBlankOmrViews = (count: number): OmrSheetView[] => {
+  const buildBlankOmrViews = (count: number, reserveBatch = true): OmrSheetView[] => {
     const clamped = Math.max(MIN_OMR_DOWNLOAD, Math.min(MAX_OMR_DOWNLOAD, count));
-    const serials = generateComplexUniqueSerials(clamped);
-    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    const serials = generateComplexUniqueSerials(clamped, { reserveBatch });
+    const sharedQrText = getSharedQrText();
     return serials.map((serial, i) => ({
       key: `blank-${serial}-${i}`,
       title1: title1 || defaultTitle1,
@@ -260,7 +262,7 @@ export default function ExamPapersOmrPage() {
       subjectCode: selectedSubject?.code || "",
       subjectName: selectedSubject?.name || "",
       fillBubbles: Boolean(selectedSubject?.code && fillBubbles),
-      qrText: `${origin}/result?omr=${serial}`,
+      qrText: sharedQrText,
     }));
   };
 
@@ -659,7 +661,7 @@ export default function ExamPapersOmrPage() {
                     }`}
                   >
                     <span className="font-medium truncate">
-                      {bi("প্রতি পাতায় র‍্যান্ডম ও অনন্য (৭ ডিজিট)", "Unique Random 7-Digit Per Page")}
+                      {bi("ব্যাচ অনন্য · মাঝের ৩ ডিজিট ক্রমিক", "Batch Unique · Middle 3 Digits Sequential")}
                     </span>
                     <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 shrink-0">
                       AUTO
@@ -746,7 +748,7 @@ export default function ExamPapersOmrPage() {
               <div className="flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
-                  onClick={() => void handlePreviewView(buildBlankOmrViews(1)[0])}
+                  onClick={() => void handlePreviewView(buildBlankOmrViews(1, false)[0])}
                   className={`inline-flex items-center gap-2 h-10 px-4 rounded-md text-xs font-medium border transition-colors ${
                     isDark
                       ? "border-white/[0.12] text-zinc-200 hover:bg-white/[0.06]"
@@ -862,7 +864,7 @@ export default function ExamPapersOmrPage() {
                             <button
                               className={actionBtn}
                               title={bi("প্রিভিউ", "Preview")}
-                              onClick={() => void handlePreviewView(buildStudentOmrViews([c])[0])}
+                              onClick={() => void handlePreviewView(buildStudentOmrViews([c], false)[0])}
                             >
                               <Eye className="h-4 w-4" />
                             </button>

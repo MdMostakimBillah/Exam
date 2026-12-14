@@ -333,8 +333,12 @@ function drawSerialBoxes(
   const cy = (y1 + y2) / 2;
   digits.forEach((d, i) => {
     const x = 913 + i * 33.8;
-    bx(ctx, x, y1, x + 33.8, y2, { stroke: "#dd3333" });
-    tx(ctx, x + 17, cy + 0.5, d, 15, { bold: false, font: FONT_NUM });
+    const isMiddle = i >= 2 && i <= 4;
+    bx(ctx, x, y1, x + 33.8, y2, {
+      stroke: "#dd3333",
+      fill: isMiddle ? "#fde8e8" : undefined,
+    });
+    tx(ctx, x + 17, cy + 0.5, d, 15, { bold: isMiddle, font: FONT_NUM });
   });
 }
 
@@ -343,6 +347,8 @@ function drawTitles(ctx: CanvasRenderingContext2D, cx: number, y: number, view: 
   tx(ctx, cx, y + 34, view.title2, 20);
   tx(ctx, cx, y + 68, view.title3, 21);
 }
+
+const qrMatrixCache = new Map<string, any>();
 
 function drawQrCode(
   ctx: CanvasRenderingContext2D,
@@ -353,7 +359,13 @@ function drawQrCode(
   text: string
 ) {
   try {
-    const qr = QRCodeMod.create(text || "OMR", { errorCorrectionLevel: "M" });
+    const key = text || "OMR";
+    let qr = qrMatrixCache.get(key);
+    if (!qr) {
+      qr = QRCodeMod.create(key, { errorCorrectionLevel: "M" });
+      if (qrMatrixCache.size > 32) qrMatrixCache.clear();
+      qrMatrixCache.set(key, qr);
+    }
     const n: number = qr.modules.size;
     const u = sz / n;
     ctx.fillStyle = OMR_INK;

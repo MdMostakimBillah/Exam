@@ -126,45 +126,85 @@ function randomIntInRange(min: number, max: number): number {
   return min + Math.floor(Math.random() * span);
 }
 
-function isComplexSerial(s: string): boolean {
-  if (new Set(s).size < 4) return false;
-  if (/(\d)\1\1/.test(s)) return false;
-  for (let i = 0; i <= s.length - 4; i++) {
-    const d0 = s.charCodeAt(i);
-    const d1 = s.charCodeAt(i + 1);
-    const d2 = s.charCodeAt(i + 2);
-    const d3 = s.charCodeAt(i + 3);
-    if (
-      (d1 === d0 + 1 && d2 === d1 + 1 && d3 === d2 + 1) ||
-      (d1 === d0 - 1 && d2 === d1 - 1 && d3 === d2 - 1)
-    ) {
-      return false;
-    }
-  }
-  return true;
+function isComplexOuterFrame(outer4: string): boolean {
+  // Require at least 3 distinct digits across AB+CD and forbid identical halves (e.g. 23 + 23)
+  if (outer4.slice(0, 2) === outer4.slice(2, 4)) return false;
+  return new Set(outer4).size >= 3;
 }
 
-/** Generate `count` unique, high-entropy random 7-digit OMR serial numbers. */
-export function generateComplexUniqueSerials(count: number): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  let attempts = 0;
-  const maxAttempts = Math.max(200, count * 30);
+const OMR_USED_BATCHES_KEY = "scholarx_omr_used_batches_v1";
+const MAX_STORED_BATCH_FRAMES = 5000;
 
-  while (out.length < count && attempts < maxAttempts) {
-    attempts += 1;
-    const candidate = String(randomIntInRange(1000000, 9999999));
-    if (seen.has(candidate) || !isComplexSerial(candidate)) continue;
-    seen.add(candidate);
-    out.push(candidate);
+function readUsedOuterFrames(): Set<string> {
+  if (typeof window === "undefined") return new Set();
+  try {
+    const raw = window.localStorage.getItem(OMR_USED_BATCHES_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? new Set(parsed.filter((x): x is string => typeof x === "string")) : new Set();
+  } catch {
+    return new Set();
   }
+}
 
-  while (out.length < count) {
-    const candidate = String(randomIntInRange(1000000, 9999999));
-    if (!seen.has(candidate)) {
-      seen.add(candidate);
-      out.push(candidate);
+function saveUsedOuterFrame(frame: string, existing: Set<string>): void {
+  if (typeof window === "undefined") return;
+  try {
+    const next = [...existing, frame];
+    const trimmed = next.length > MAX_STORED_BATCH_FRAMES ? next.slice(-MAX_STORED_BATCH_FRAMES) : next;
+    window.localStorage.setItem(OMR_USED_BATCHES_KEY, JSON.stringify(trimmed));
+  } catch {
+    // Ignore storage quota/privacy mode failures
+  }
+}
+
+function pickUniqueOuterFrame(used: Set<string>): { prefix2: string; suffix2: string; frame: string } {
+  for (let attempt = 0; attempt < 600; attempt++) {
+    const prefix2 = String(randomIntInRange(10, 99));
+    const suffix2 = String(randomIntInRange(0, 99)).padStart(2, "0");
+    const frame = `${prefix2}${suffix2}`;
+    if (!isComplexOuterFrame(frame) || used.has(frame)) continue;
+    return { prefix2, suffix2, frame };
+  }
+  // Fallback scan if random picks collided with dense history
+  for (let p = 10; p <= 99; p++) {
+    for (let s = 0; s <= 99; s++) {
+      const prefix2 = String(p);
+      const suffix2 = String(s).padStart(2, "0");
+      const frame = `${prefix2}${suffix2}`;
+      if (isComplexOuterFrame(frame) && !used.has(frame)) {
+        return { prefix2, suffix2, frame };
+      }
     }
   }
-  return out;
+  const prefix2 = String(randomIntInRange(10, 99));
+  const suffix2 = String(randomIntInRange(0, 99)).padStart(2, "0");
+  return { prefix2, suffix2, frame: `${prefix2}${suffix2}` };
+}
+
+/**
+ * Generate a batch of 7-digit OMR serial numbers shaped `AB MMM CD`:
+ * - `AB` (first 2 digits) + `CD` (last 2 digits): fresh random complex batch frame,
+ *   tracked in localStorage so separate PDF/print downloads never reuse the same frame.
+ * - `MMM` (middle 3 digits): sequentially increments (+1 per sheet, e.g. 2334043,
+ *   2334143, 2334243) so cut top & bottom parts are easy to physically group and match.
+ */
+export function generateComplexUniqueSerials(
+  count: number,
+  options?: { reserveBatch?: boolean }
+): string[] {
+  if (count <= 0) return [];
+  const reserveBatch = options?.reserveBatch ?? true;
+  const used = readUsedOuterFrames();
+  const { prefix2, suffix2, frame } = pickUniqueOuterFrame(used);
+  if (reserveBatch) saveUsedOuterFrame(frame, used);
+
+  const maxStartNoWrap = Math.max(0, 1000 - count);
+  const minStart = count <= 899 ? Math.min(100, maxStartNoWrap) : 0;
+  const middleStart = randomIntInRange(minStart, maxStartNoWrap);
+
+  return Array.from({ length: count }, (_, i) => {
+    const mid = String((middleStart + i) % 1000).padStart(3, "0");
+    return `${prefix2}${mid}${suffix2}`;
+  });
 }
