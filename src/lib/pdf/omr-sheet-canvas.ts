@@ -333,12 +333,8 @@ function drawSerialBoxes(
   const cy = (y1 + y2) / 2;
   digits.forEach((d, i) => {
     const x = 913 + i * 33.8;
-    const isMiddle = i >= 2 && i <= 4;
-    bx(ctx, x, y1, x + 33.8, y2, {
-      stroke: "#dd3333",
-      fill: isMiddle ? "#fde8e8" : undefined,
-    });
-    tx(ctx, x + 17, cy + 0.5, d, 15, { bold: isMiddle, font: FONT_NUM });
+    bx(ctx, x, y1, x + 33.8, y2, { stroke: "#dd3333" });
+    tx(ctx, x + 17, cy + 0.5, d, 15, { bold: false, font: FONT_NUM });
   });
 }
 
