@@ -312,6 +312,31 @@ function InfoBoxesRow({
   );
 }
 
+function SerialBoxes({
+  digits,
+  y1,
+  y2,
+}: {
+  digits: string[];
+  y1: number;
+  y2: number;
+}) {
+  const cy = (y1 + y2) / 2;
+  return (
+    <>
+      {digits.map((d, i) => {
+        const x = 913 + i * 33.8;
+        return (
+          <React.Fragment key={`${y1}-${i}`}>
+            <Box x1={x} y1={y1} x2={x + 33.8} y2={y2} stroke="#dd3333" />
+            <Label cx={x + 17} cy={cy + 0.5} text={d} size={15} bold={false} font={FONT_NUM} />
+          </React.Fragment>
+        );
+      })}
+    </>
+  );
+}
+
 function Titles({ cx, y, view }: { cx: number; y: number; view: OmrSheetView }) {
   return (
     <>
@@ -431,18 +456,10 @@ export function OmrSheetTemplate({
         ))}
         <FiducialX x={137} y={112} />
         <FiducialX x={1173} y={112} />
-        <FiducialX x={1156} y={594} />
+        <FiducialX x={1173} y={594} />
 
-        {/* 7-digit serial boxes */}
-        {serialDigits.map((d, i) => {
-          const x = 913 + i * 33.8;
-          return (
-            <React.Fragment key={i}>
-              <Box x1={x} y1={97} x2={x + 33.8} y2={120} stroke="#dd3333" />
-              <Label cx={x + 17} cy={109} text={d} size={15} bold={false} font={FONT_NUM} />
-            </React.Fragment>
-          );
-        })}
+        {/* 7-digit serial boxes (Section 1) */}
+        <SerialBoxes digits={serialDigits} y1={97} y2={120} />
 
         {/* ── SECTION 1 ─────────────────────────────────────────────────── */}
         <QrBlock x={190} y={108} sz={100} qrDataUrl={qrDataUrl} />
@@ -611,6 +628,7 @@ export function OmrSheetTemplate({
         <Label cx={318} cy={598} text="পরীক্ষক/নিরীক্ষক/প্রধান পরীক্ষকের অংশ" size={14} bold={false} />
 
         {/* ── SECTION 2 ─────────────────────────────────────────────────── */}
+        <SerialBoxes digits={serialDigits} y1={582} y2={605} />
         <Titles cx={683} y={597} view={view} />
         <InfoBoxesRow
           view={view}

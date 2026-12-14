@@ -324,6 +324,20 @@ function drawInfoBoxesRow(
   }
 }
 
+function drawSerialBoxes(
+  ctx: CanvasRenderingContext2D,
+  digits: string[],
+  y1: number,
+  y2: number
+) {
+  const cy = (y1 + y2) / 2;
+  digits.forEach((d, i) => {
+    const x = 913 + i * 33.8;
+    bx(ctx, x, y1, x + 33.8, y2, { stroke: "#dd3333" });
+    tx(ctx, x + 17, cy + 0.5, d, 15, { bold: false, font: FONT_NUM });
+  });
+}
+
 function drawTitles(ctx: CanvasRenderingContext2D, cx: number, y: number, view: OmrSheetView) {
   tx(ctx, cx, y, view.title1, 22);
   tx(ctx, cx, y + 34, view.title2, 20);
@@ -413,15 +427,11 @@ export function renderOmrSheetOnCanvas(
   [100, 110, 168].forEach((x) => drawDottedVLine(ctx, x, 93, 1478));
   drawFiducialX(ctx, 137, 112);
   drawFiducialX(ctx, 1173, 112);
-  drawFiducialX(ctx, 1156, 594);
+  drawFiducialX(ctx, 1173, 594);
 
-  // 7-digit serial boxes (top-right)
+  // 7-digit serial boxes (top-right of Section 1 and Section 2)
   const serialDigits = formatSerialDigits(view.serialNumber);
-  serialDigits.forEach((d, i) => {
-    const x = 913 + i * 33.8;
-    bx(ctx, x, 97, x + 33.8, 120, { stroke: "#dd3333" });
-    tx(ctx, x + 17, 109, d, 15, { bold: false, font: FONT_NUM });
-  });
+  drawSerialBoxes(ctx, serialDigits, 97, 120);
 
   // ── SECTION 1: Candidate & Invigilator OMR Part ────────────────────────
   drawQrCode(ctx, QRCodeMod, 190, 108, 100, view.qrText);
@@ -517,6 +527,7 @@ export function renderOmrSheetOnCanvas(
   tx(ctx, 318, 598, "পরীক্ষক/নিরীক্ষক/প্রধান পরীক্ষকের অংশ", 14, { bold: false });
 
   // ── SECTION 2: Examiner / Scrutinizer / Head Examiner Part ────────────
+  drawSerialBoxes(ctx, serialDigits, 582, 605);
   drawTitles(ctx, 683, 597, view);
   drawInfoBoxesRow(ctx, view, OMR_SECTION2_INFO_BOXES, OMR_SECTION2_INFO_Y1, OMR_SECTION2_INFO_Y2);
 
