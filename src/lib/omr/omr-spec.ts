@@ -67,10 +67,10 @@ export interface OmrInfoBoxSpec {
 }
 
 export const OMR_SECTION1_INFO_BOXES: readonly OmrInfoBoxSpec[] = [
-  { x1: 188, x2: 508, label: "নামঃ", field: "studentName" },
-  { x1: 508, x2: 698, label: "শ্রেণিঃ", field: "className" },
-  { x1: 698, x2: 968, label: "বিষয়ঃ", field: "subjectName" },
-  { x1: 968, x2: 1180, label: "তারিখঃ", field: "examDate" },
+  { x1: 188, x2: 608, label: "নামঃ", field: "studentName" },
+  { x1: 608, x2: 768, label: "শ্রেণিঃ", field: "className" },
+  { x1: 768, x2: 998, label: "বিষয়ঃ", field: "subjectName" },
+  { x1: 998, x2: 1180, label: "তারিখঃ", field: "examDate" },
 ];
 
 export const OMR_TIMING_GROUPS: Array<[number, string]> = [
