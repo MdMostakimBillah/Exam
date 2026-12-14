@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard, Building2, Users, FileText, Award,
   CreditCard, BarChart3, Bell, Settings,
-  ClipboardList, FileCheck, School, BookOpen,
+  ClipboardList, FileCheck, FileSpreadsheet, School, BookOpen,
   CalendarDays, GraduationCap, LogOut, ChevronRight, BookMarked, Hash, X,
   LifeBuoy, ChevronsLeft, ChevronsRight, ArrowRight, ArrowLeft
 } from "lucide-react";
@@ -49,6 +49,7 @@ const superAdminNav: NavItem[] = [
   { label: 'Roll Numbers', labelBn: 'রোল নম্বর', icon: Hash, href: '/super-admin/roll-numbers' },
   { label: 'Exam Centers', labelBn: 'পরীক্ষা কেন্দ্র', icon: School, href: '/super-admin/exam-centers' },
   { label: 'Admit Cards', labelBn: 'প্রবেশপত্র', icon: FileCheck, href: '/super-admin/admit-cards' },
+  { label: 'Exam Papers (OMR)', labelBn: 'পরীক্ষার খাতা (OMR)', icon: FileSpreadsheet, href: '/super-admin/exam-papers' },
   { label: 'Marks', labelBn: 'নম্বর', icon: BookOpen, href: '/super-admin/marks' },
   { label: 'Results', labelBn: 'ফলাফল', icon: Award, href: '/super-admin/results' },
   { label: 'Certificates', labelBn: 'সার্টিফিকেট', icon: GraduationCap, href: '/super-admin/certificates' },

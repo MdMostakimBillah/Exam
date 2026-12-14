@@ -1,0 +1,696 @@
+"use client";
+
+import {
+  OMR_A4_H_MM,
+  OMR_A4_W_MM,
+  OMR_BENGALI_QUESTION_NUMS,
+  OMR_INK,
+  OMR_OFFSET_X,
+  OMR_OFFSET_Y,
+  OMR_PINK,
+  OMR_PX_PER_MM,
+  OMR_RED,
+  OMR_TIMING_GROUPS,
+  OMR_UNIFORM_SCALE,
+  fitCodeDigits,
+  formatSerialDigits,
+  type OmrSheetView,
+} from "@/lib/omr/omr-spec";
+import { waitForFonts, waitForImages } from "@/lib/pdf/admit-card-pdf";
+
+const A4_W_PX = OMR_A4_W_MM * OMR_PX_PER_MM;
+const A4_H_PX = OMR_A4_H_MM * OMR_PX_PER_MM;
+const SCALE = 1.65; // ~1310 × 1852 px — sharp red/black OMR circles, fast multi-page PDF
+
+const FONT_BN = "'Noto Serif Bengali', 'Hind Siliguri', 'Noto Sans Bengali', 'Kalpurush', serif";
+const FONT_NUM = "Arial, Helvetica, sans-serif";
+
+function bx(
+  ctx: CanvasRenderingContext2D,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  opts?: { fill?: string; stroke?: string; lineWidth?: number }
+) {
+  const w = x2 - x1;
+  const h = y2 - y1;
+  if (opts?.fill) {
+    ctx.fillStyle = opts.fill;
+    ctx.fillRect(x1, y1, w, h);
+  }
+  ctx.strokeStyle = opts?.stroke || OMR_RED;
+  ctx.lineWidth = opts?.lineWidth ?? 1.5;
+  ctx.strokeRect(x1, y1, w, h);
+}
+
+function tx(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  text: string,
+  size = 17,
+  opts?: { bold?: boolean; color?: string; underline?: boolean; align?: CanvasTextAlign; font?: string }
+) {
+  const weight = opts?.bold === false ? 400 : 700;
+  ctx.font = `${weight} ${size}px ${opts?.font || FONT_BN}`;
+  ctx.fillStyle = opts?.color || OMR_INK;
+  ctx.textAlign = opts?.align || "center";
+  ctx.textBaseline = "middle";
+  const lines = text.split("\n");
+  const lineH = size * 1.25;
+  const startY = cy - ((lines.length - 1) * lineH) / 2;
+  lines.forEach((line, idx) => {
+    const ly = startY + idx * lineH;
+    ctx.fillText(line, cx, ly);
+    if (opts?.underline) {
+      const m = ctx.measureText(line);
+      const ux =
+        ctx.textAlign === "center"
+          ? cx - m.width / 2
+          : ctx.textAlign === "right"
+          ? cx - m.width
+          : cx;
+      ctx.strokeStyle = opts?.color || OMR_INK;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(ux, ly + size * 0.52);
+      ctx.lineTo(ux + m.width, ly + size * 0.52);
+      ctx.stroke();
+    }
+  });
+}
+
+/** Word-wraps text cleanly within `maxWidth`, breaking oversized tokens char-by-char. */
+function wrapCanvasText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  font: string
+): string[] {
+  const clean = (text || "").replace(/\s+/g, " ").trim();
+  if (!clean) return [];
+  ctx.font = font;
+  if (maxWidth <= 4 || ctx.measureText(clean).width <= maxWidth) return [clean];
+
+  const words = clean.split(" ");
+  const lines: string[] = [];
+  let line = "";
+
+  const pushWord = (word: string) => {
+    if (ctx.measureText(word).width <= maxWidth) {
+      line = word;
+      return;
+    }
+    let part = "";
+    for (const ch of word) {
+      if (ctx.measureText(part + ch).width <= maxWidth) {
+        part += ch;
+      } else {
+        if (part) lines.push(part);
+        part = ch;
+      }
+    }
+    line = part;
+  };
+
+  for (const word of words) {
+    const candidate = line ? `${line} ${word}` : word;
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      line = candidate;
+    } else if (!line) {
+      pushWord(word);
+    } else {
+      lines.push(line);
+      pushWord(word);
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function drawCandidateInfo(
+  ctx: CanvasRenderingContext2D,
+  studentName?: string,
+  studentMeta?: string
+) {
+  const nameFont = `700 14px ${FONT_NUM}`;
+  const metaFont = `400 11px ${FONT_NUM}`;
+  const maxWidth = 214;
+  const nameLines = studentName ? wrapCanvasText(ctx, studentName, maxWidth, nameFont).slice(0, 2) : [];
+  const metaLines = studentMeta ? wrapCanvasText(ctx, studentMeta, maxWidth, metaFont).slice(0, 3) : [];
+  const nameLineH = 17;
+  const metaLineH = 14;
+  const gap = nameLines.length > 0 && metaLines.length > 0 ? 4 : 0;
+  const totalH = nameLines.length * nameLineH + metaLines.length * metaLineH + gap;
+  // Center vertically inside (312..404)
+  let y = 358 - totalH / 2;
+
+  ctx.fillStyle = OMR_INK;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  if (nameLines.length > 0) {
+    ctx.font = nameFont;
+    for (const line of nameLines) {
+      ctx.fillText(line, 1064, y + nameLineH / 2);
+      y += nameLineH;
+    }
+  }
+  y += gap;
+  if (metaLines.length > 0) {
+    ctx.font = metaFont;
+    for (const line of metaLines) {
+      ctx.fillText(line, 1064, y + metaLineH / 2);
+      y += metaLineH;
+    }
+  }
+}
+
+function txVertical(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  text: string,
+  size = 14,
+  bold = true
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(-Math.PI / 2);
+  tx(ctx, 0, 0, text, size, { bold });
+  ctx.restore();
+}
+
+function bub(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  digit: string | number,
+  isFilled: boolean
+) {
+  const r = 8.5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = isFilled ? OMR_INK : "#ffffff";
+  ctx.fill();
+  ctx.lineWidth = 1.3;
+  ctx.strokeStyle = isFilled ? OMR_INK : OMR_RED;
+  ctx.stroke();
+
+  if (!isFilled) {
+    ctx.font = `400 11px ${FONT_NUM}`;
+    ctx.fillStyle = OMR_RED;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(String(digit), cx, cy + 0.5);
+  }
+}
+
+function drawBubbleCol(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  w: number,
+  p: number,
+  rows: Array<{ digit: number; y: number; shade: boolean; marked?: boolean }>
+) {
+  for (const row of rows) {
+    bx(ctx, cx - w / 2, row.y - p / 2, cx + w / 2, row.y + p / 2, {
+      fill: row.shade ? OMR_PINK : undefined,
+    });
+    bub(ctx, cx, row.y, row.digit, Boolean(row.marked));
+  }
+}
+
+function buildDigitRows(
+  y0: number,
+  p: number,
+  from: number,
+  to: number,
+  shade: boolean,
+  markedDigit?: string
+) {
+  const rows: Array<{ digit: number; y: number; shade: boolean; marked?: boolean }> = [];
+  for (let d = from; d <= to; d++) {
+    rows.push({
+      digit: d,
+      y: y0 + p * (d - from),
+      shade,
+      marked: markedDigit !== undefined && markedDigit !== "" && Number(markedDigit) === d,
+    });
+  }
+  return rows;
+}
+
+function drawTimingMarks(ctx: CanvasRenderingContext2D, y1: number, y2: number, dx: number, my: number) {
+  bx(ctx, 188, y1, 1180, y2);
+  tx(ctx, 684, y1 + 12, "এই বক্সের মধ্যে কোনো দাগ দেয়া যাবে না", 14);
+  for (const [x0, pattern] of OMR_TIMING_GROUPS) {
+    let x = x0 + dx;
+    for (const ch of pattern) {
+      if (ch === "■") {
+        ctx.fillStyle = OMR_INK;
+        ctx.fillRect(x, my - 6, 17, 12);
+        x += 18;
+      } else if (ch === "○") {
+        ctx.beginPath();
+        ctx.arc(x + 7.5, my + 0.5, 7.5, 0, Math.PI * 2);
+        ctx.strokeStyle = OMR_INK;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        x += 17;
+      } else {
+        x += 10;
+      }
+    }
+  }
+}
+
+function drawTitles(ctx: CanvasRenderingContext2D, cx: number, y: number, view: OmrSheetView) {
+  tx(ctx, cx, y, view.title1, 22);
+  tx(ctx, cx, y + 34, view.title2, 20);
+  tx(ctx, cx, y + 68, view.title3, 21);
+}
+
+function drawQrCode(
+  ctx: CanvasRenderingContext2D,
+  QRCodeMod: { create: (text: string, opts?: any) => any },
+  x: number,
+  y: number,
+  sz: number,
+  text: string
+) {
+  try {
+    const qr = QRCodeMod.create(text || "OMR", { errorCorrectionLevel: "M" });
+    const n: number = qr.modules.size;
+    const u = sz / n;
+    ctx.fillStyle = OMR_INK;
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        if (qr.modules.get(r, c)) {
+          ctx.fillRect(x + c * u, y + r * u, Math.ceil(u * 1.03), Math.ceil(u * 1.03));
+        }
+      }
+    }
+  } catch {
+    bx(ctx, x, y, x + sz, y + sz, { stroke: OMR_INK });
+  }
+}
+
+function drawFiducialX(ctx: CanvasRenderingContext2D, cx: number, cy: number) {
+  ctx.beginPath();
+  ctx.arc(cx, cy, 13, 0, Math.PI * 2);
+  ctx.strokeStyle = OMR_INK;
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  ctx.font = `700 20px ${FONT_NUM}`;
+  ctx.fillStyle = OMR_INK;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("×", cx, cy + 1);
+}
+
+function drawDottedVLine(ctx: CanvasRenderingContext2D, x: number, y: number, h: number) {
+  ctx.save();
+  ctx.setLineDash([2, 3]);
+  ctx.strokeStyle = "#333333";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x, y + h);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawScissorLine(ctx: CanvasRenderingContext2D, y: number) {
+  ctx.save();
+  ctx.setLineDash([2, 3]);
+  ctx.strokeStyle = "#333333";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(168, y);
+  ctx.lineTo(1180, y);
+  ctx.stroke();
+  ctx.restore();
+  tx(ctx, 158, y - 1, "✂", 22, { bold: false });
+}
+
+/** Paints ONE complete OMR front page onto `ctx` (A4 Portrait scaled uniformly). */
+export function renderOmrSheetOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  view: OmrSheetView,
+  QRCodeMod: { create: (text: string, opts?: any) => any }
+) {
+  ctx.save();
+  ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, A4_W_PX, A4_H_PX);
+
+  // Map 1275×1650 reference coordinates cleanly into A4 portrait
+  ctx.translate(OMR_OFFSET_X, OMR_OFFSET_Y);
+  ctx.scale(OMR_UNIFORM_SCALE, OMR_UNIFORM_SCALE);
+
+  // Outer black frame + optical track lines + alignment fiducials
+  bx(ctx, 73, 92, 1200, 1572, { stroke: OMR_INK });
+  [100, 110, 168].forEach((x) => drawDottedVLine(ctx, x, 93, 1478));
+  drawFiducialX(ctx, 137, 112);
+  drawFiducialX(ctx, 1173, 112);
+  drawFiducialX(ctx, 1156, 594);
+
+  // 7-digit serial boxes (top-right)
+  const serialDigits = formatSerialDigits(view.serialNumber);
+  serialDigits.forEach((d, i) => {
+    const x = 913 + i * 33.8;
+    bx(ctx, x, 97, x + 33.8, 120, { stroke: "#dd3333" });
+    tx(ctx, x + 17, 109, d, 15, { bold: false, font: FONT_NUM });
+  });
+
+  // ── SECTION 1: Candidate & Invigilator OMR Part ────────────────────────
+  drawQrCode(ctx, QRCodeMod, 190, 108, 100, view.qrText);
+  drawTitles(ctx, 683, 131, view);
+  drawTimingMarks(ctx, 216, 270, 0, 259);
+
+  // Subject code (3 digits)
+  const subDigits = fitCodeDigits(view.subjectCode, 3);
+  bx(ctx, 188, 278, 278, 300);
+  tx(ctx, 233, 289, "বিষয় কোড", 15);
+  for (let c = 0; c < 3; c++) {
+    const cx = 203 + 30 * c;
+    const shade = c % 2 === 0;
+    const d = subDigits[c]?.trim() || "";
+    bx(ctx, cx - 15, 300, cx + 15, 322, { fill: shade ? OMR_PINK : undefined });
+    if (d) tx(ctx, cx, 311, d, 14, { font: FONT_NUM });
+    drawBubbleCol(
+      ctx,
+      cx,
+      30,
+      22,
+      buildDigitRows(333, 22, 0, 9, shade, view.fillBubbles ? d : undefined)
+    );
+  }
+
+  // Roll Number (6 digits)
+  const rollDigits = fitCodeDigits(view.roll, 6);
+  bx(ctx, 298, 277, 478, 300);
+  tx(ctx, 388, 288, "রোল নম্বর", 18);
+  for (let c = 0; c < 6; c++) {
+    const cx = 313 + 30 * c;
+    const shade = c % 2 === 0;
+    const d = rollDigits[c]?.trim() || "";
+    bx(ctx, cx - 15, 300, cx + 15, 322, { fill: shade ? OMR_PINK : undefined });
+    if (d) tx(ctx, cx, 311, d, 14, { font: FONT_NUM });
+    drawBubbleCol(
+      ctx,
+      cx,
+      30,
+      22,
+      buildDigitRows(333, 22, 0, 9, shade, view.fillBubbles ? d : undefined)
+    );
+  }
+
+  // Registration No (10 digits)
+  const regDigits = fitCodeDigits(view.registrationNumber, 10);
+  bx(ctx, 508, 277, 808, 300);
+  tx(ctx, 658, 288, "রেজিস্ট্রেশন নং", 18);
+  for (let c = 0; c < 10; c++) {
+    const cx = 523 + 30 * c;
+    const shade = c % 2 === 0;
+    const d = regDigits[c]?.trim() || "";
+    bx(ctx, cx - 15, 300, cx + 15, 322, { fill: shade ? OMR_PINK : undefined });
+    if (d) tx(ctx, cx, 311, d, 14, { font: FONT_NUM });
+    drawBubbleCol(
+      ctx,
+      cx,
+      30,
+      22,
+      buildDigitRows(333, 22, 0, 9, shade, view.fillBubbles ? d : undefined)
+    );
+  }
+
+  // Extra answer sheet count (1-9)
+  bx(ctx, 845, 278, 945, 344);
+  tx(ctx, 895, 298, "অতিরিক্ত\nউত্তরপত্রের সংখ্যা", 12);
+  bx(ctx, 845, 322, 945, 344);
+  drawBubbleCol(
+    ctx,
+    860,
+    30,
+    22,
+    Array.from({ length: 9 }, (_, i) => ({
+      digit: i + 1,
+      y: 355 + i * 22,
+      shade: i % 2 === 1,
+    }))
+  );
+
+  // Candidate Name box
+  bx(ctx, 948, 278, 1180, 410);
+  tx(ctx, 1064, 293, "পরীক্ষার্থীর নাম", 18, { underline: true });
+  if (view.studentName || view.studentMeta) {
+    drawCandidateInfo(ctx, view.studentName, view.studentMeta);
+  }
+
+  // Invigilator signature box
+  bx(ctx, 948, 453, 1180, 545);
+  tx(ctx, 1064, 532, "ইনভিজিলেটরের স্বাক্ষর ও তারিখ", 13, { underline: true });
+
+  // ── SCISSORS CUT 1 ────────────────────────────────────────────────────
+  drawScissorLine(ctx, 569);
+  tx(ctx, 318, 598, "পরীক্ষক/নিরীক্ষক/প্রধান পরীক্ষকের অংশ", 14, { bold: false });
+
+  // ── SECTION 2: Examiner / Scrutinizer / Head Examiner Part ────────────
+  drawTitles(ctx, 683, 597, view);
+  drawTimingMarks(ctx, 677, 722, 10, 713);
+
+  bx(ctx, 188, 725, 278, 806);
+  tx(ctx, 233, 763, "বিষয় কোড", 19);
+  drawBubbleCol(
+    ctx,
+    233,
+    30,
+    24,
+    [1, 2, 3, 4].map((d, i) => ({ digit: d, y: 841 + i * 24, shade: true }))
+  );
+
+  bx(ctx, 308, 725, 488, 806);
+  tx(ctx, 398, 763, "পরীক্ষক কোড", 19);
+  for (let c = 0; c < 6; c++) {
+    const cx = 323 + 30 * c;
+    const shade = c % 2 === 0;
+    bx(ctx, cx - 15, 806, cx + 15, 827, { fill: shade ? OMR_PINK : undefined });
+    drawBubbleCol(ctx, cx, 30, 24, buildDigitRows(839, 24, 0, 9, shade));
+  }
+
+  bx(ctx, 518, 725, 638, 806);
+  tx(ctx, 578, 757, "উত্তরপত্রের\nক্রমিক নম্বর\n(পরীক্ষক কর্তৃক\nপ্রদত্ত)", 13);
+  for (let c = 0; c < 3; c++) {
+    const cx = 533 + 30 * c;
+    const shade = c % 2 === 0;
+    bx(ctx, cx - 15, 806, cx + 15, 827, { fill: shade ? OMR_PINK : undefined });
+    drawBubbleCol(ctx, cx, 30, 24, buildDigitRows(839, 24, 0, 9, shade));
+  }
+
+  bx(ctx, 638, 725, 728, 806);
+  tx(ctx, 683, 765, "অতিরিক্ত\nউত্তরপত্রের\nসংখ্যা", 14);
+  bx(ctx, 668, 806, 698, 827, { fill: OMR_PINK });
+  drawBubbleCol(
+    ctx,
+    683,
+    30,
+    24,
+    Array.from({ length: 9 }, (_, i) => ({
+      digit: i + 1,
+      y: 839 + i * 24,
+      shade: i % 2 === 0,
+    }))
+  );
+
+  bx(ctx, 758, 725, 848, 806);
+  tx(ctx, 803, 765, "প্রাপ্ত মোট নম্বর", 13);
+  bx(ctx, 758, 806, 848, 827);
+  drawBubbleCol(ctx, 773, 30, 24, buildDigitRows(839, 24, 0, 1, true));
+  bx(ctx, 758, 806, 788, 827, { fill: OMR_PINK });
+  drawBubbleCol(ctx, 803, 30, 24, buildDigitRows(839, 24, 0, 9, false));
+  drawBubbleCol(ctx, 833, 30, 24, buildDigitRows(839, 24, 0, 9, true));
+  bx(ctx, 818, 806, 848, 827, { fill: OMR_PINK });
+
+  bx(ctx, 878, 725, 983, 806);
+  tx(ctx, 930, 765, "প্রধান পরীক্ষক কর্তৃক\nযাচাইয়ের পরে প্রাপ্ত\nনম্বর", 11.5);
+  drawBubbleCol(ctx, 898, 34, 24, buildDigitRows(839, 24, 0, 1, true));
+  bx(ctx, 881, 806, 915, 827, { fill: OMR_PINK });
+  drawBubbleCol(ctx, 932, 34, 24, buildDigitRows(839, 24, 0, 9, false));
+  drawBubbleCol(ctx, 966, 34, 24, buildDigitRows(839, 24, 0, 9, true));
+  bx(ctx, 949, 806, 983, 827, { fill: OMR_PINK });
+
+  bx(ctx, 1008, 725, 1180, 828);
+  tx(ctx, 1088, 817, "পরীক্ষকের স্বাক্ষর", 13);
+
+  const drawKodBox = (y1: number, y2: number, label: string) => {
+    bx(ctx, 1008, y1, 1180, y2);
+    tx(ctx, 1094, y2 - 35, label, 13);
+    bx(ctx, 1008, y2 - 23, 1060, y2);
+    tx(ctx, 1034, y2 - 12, "কোড", 12, { bold: false });
+    for (let i = 0; i < 4; i++) bx(ctx, 1060 + i * 30, y2 - 23, 1090 + i * 30, y2);
+  };
+  drawKodBox(852, 948, "নিরীক্ষকের স্বাক্ষর");
+  drawKodBox(973, 1070, "প্রধান পরীক্ষকের স্বাক্ষর");
+  drawQrCode(ctx, QRCodeMod, 185, 963, 100, view.qrText);
+
+  // ── SCISSORS CUT 2 ────────────────────────────────────────────────────
+  drawScissorLine(ctx, 1089);
+
+  // ── SECTION 3: Answer Script Part ─────────────────────────────────────
+  tx(ctx, 308, 1122, "উত্তরপত্রের অংশ", 14, { bold: false });
+  drawTitles(ctx, 652, 1122, view);
+  drawTimingMarks(ctx, 1203, 1253, 1, 1240);
+  drawQrCode(ctx, QRCodeMod, 1040, 1105, 100, view.qrText);
+
+  const drawSec3HeaderBox = (
+    x1: number,
+    x2: number,
+    title: string,
+    n: number,
+    w: number,
+    sz = 19,
+    evenSplit = false,
+    prefill?: string[]
+  ) => {
+    bx(ctx, x1, 1267, x2, 1351);
+    tx(ctx, (x1 + x2) / 2, 1296, title, sz);
+    const cellW = evenSplit ? (x2 - x1) / n : w;
+    for (let i = 0; i < n; i++) {
+      const a = x1 + i * cellW;
+      bx(ctx, a, 1328, a + cellW, 1351);
+      const val = prefill?.[i]?.trim();
+      if (val) tx(ctx, a + cellW / 2, 1339.5, val, 14, { font: FONT_NUM });
+    }
+  };
+  drawSec3HeaderBox(188, 278, "বিষয় কোড", 3, 30, 17, false, subDigits);
+  drawSec3HeaderBox(308, 488, "পরীক্ষক কোড", 6, 30);
+  drawSec3HeaderBox(518, 638, "নিরীক্ষকের\nকোড", 4, 30, 17);
+  drawSec3HeaderBox(668, 788, "প্রধান পরীক্ষকের\nকোড", 4, 30, 14);
+  drawSec3HeaderBox(818, 983, "উত্তরপত্রের ক্রমিক নম্বর\n(পরীক্ষক কর্তৃক প্রদত্ত)", 3, 0, 13, true);
+
+  bx(ctx, 1008, 1267, 1180, 1351);
+  tx(ctx, 1088, 1339, "পরীক্ষকের স্বাক্ষর", 13);
+  bx(ctx, 1008, 1365, 1180, 1445);
+  tx(ctx, 1094, 1433, "নিরীক্ষকের স্বাক্ষর", 13);
+  bx(ctx, 1008, 1463, 1180, 1560);
+  tx(ctx, 1094, 1547, "প্রধান পরীক্ষকের স্বাক্ষর", 13);
+
+  // Question marks grid (1..20)
+  bx(ctx, 188, 1363, 218, 1463);
+  txVertical(ctx, 203, 1413, "প্রাপ্ত নম্বর", 14);
+  bx(ctx, 188, 1463, 218, 1560);
+  txVertical(ctx, 203, 1512, "প্রশ্ন নম্বর", 14);
+
+  OMR_BENGALI_QUESTION_NUMS.forEach((n, i) => {
+    const x = 218 + i * 30;
+    bx(ctx, x, 1363, x + 30, 1463);
+    bx(ctx, x, 1463, x + 30, 1560);
+    txVertical(ctx, x + 15, 1512, n, 15);
+  });
+
+  bx(ctx, 818, 1363, 848, 1463);
+  bx(ctx, 818, 1463, 848, 1560);
+  txVertical(ctx, 833, 1512, "প্রাপ্ত মোট", 14);
+
+  bx(ctx, 848, 1363, 983, 1560);
+  txVertical(ctx, 915, 1460, "প্রাপ্ত মোট নম্বর মার্কের অংশের\nঘরে ভুলে বৃত্ত ভরাট করতে হবে", 13);
+
+  ctx.restore();
+}
+
+export interface OmrPdfExportOptions {
+  onProgress?: (completed: number, total: number) => void;
+  signal?: AbortSignal;
+}
+
+/**
+ * High-speed direct Canvas 2D OMR PDF exporter supporting up to 200 sheets at a time.
+ * One complete OMR front page per A4 portrait sheet.
+ */
+export async function exportOmrSheetsPdf(
+  views: OmrSheetView[],
+  filename: string,
+  options?: OmrPdfExportOptions
+): Promise<void> {
+  if (views.length === 0) return;
+
+  const [{ jsPDF }, QRCodeMod] = await Promise.all([
+    import("jspdf"),
+    import("qrcode"),
+  ]);
+  await waitForFonts(document);
+
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(A4_W_PX * SCALE);
+  canvas.height = Math.round(A4_H_PX * SCALE);
+  const ctx = canvas.getContext("2d", { alpha: false });
+  if (!ctx) throw new Error("Canvas 2D context unavailable");
+
+  const pdf = new jsPDF({
+    unit: "mm",
+    format: [OMR_A4_W_MM, OMR_A4_H_MM],
+    orientation: "portrait",
+    compress: true,
+  });
+  const total = views.length;
+  const yieldStep = total > 20 ? 4 : 1;
+
+  try {
+    for (let i = 0; i < total; i++) {
+      if (options?.signal?.aborted) {
+        throw new DOMException("Export cancelled", "AbortError");
+      }
+      if (i > 0) pdf.addPage([OMR_A4_W_MM, OMR_A4_H_MM], "portrait");
+
+      renderOmrSheetOnCanvas(ctx, views[i], QRCodeMod);
+      const dataUrl = canvas.toDataURL("image/jpeg", 0.84);
+      pdf.addImage(dataUrl, "JPEG", 0, 0, OMR_A4_W_MM, OMR_A4_H_MM, undefined, "FAST");
+
+      const done = i + 1;
+      options?.onProgress?.(done, total);
+
+      if (done % yieldStep === 0 || done === total) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      }
+    }
+
+    if (options?.signal?.aborted) {
+      throw new DOMException("Export cancelled", "AbortError");
+    }
+    pdf.save(filename);
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}
+
+/** Write cloned <OmrSheetTemplate> pages into a pre-opened print window and print (A4 portrait, no margin). */
+export async function printOmrSheets(win: Window, elements: HTMLElement[]): Promise<void> {
+  const body = elements.map((el) => el.outerHTML).join("");
+  await waitForFonts(document);
+  win.document.write(
+    '<!DOCTYPE html><html lang="bn"><head><meta charset="utf-8" />' +
+      "<title>Exam Paper OMR Front Sheet</title>" +
+      '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+Bengali:wght@400;700&family=Hind+Siliguri:wght@400;600;700&family=Noto+Sans+Bengali:wght@400;700&display=swap" />' +
+      "<style>" +
+      "@font-face{font-family:'Hind Siliguri';src:url('/fonts/HindSiliguri-Regular.ttf') format('truetype');font-weight:400;font-display:swap}" +
+      "@font-face{font-family:'Hind Siliguri';src:url('/fonts/HindSiliguri-Bold.ttf') format('truetype');font-weight:700;font-display:swap}" +
+      "@font-face{font-family:Kalpurush;src:url('/fonts/kalpurush.ttf') format('truetype');font-weight:400 700;font-display:swap}" +
+      "@page{size:210mm 297mm;margin:0}" +
+      "*,*::before,*::after{-webkit-print-color-adjust:exact;print-color-adjust:exact}" +
+      "html,body{margin:0;padding:0;background:#fff}" +
+      ".omr-sheet-page{page-break-after:always;break-after:page}" +
+      ".omr-sheet-page:last-child{page-break-after:auto;break-after:auto}" +
+      "</style></head><body>" +
+      body +
+      "</body></html>"
+  );
+  win.document.close();
+  await waitForImages([win.document.body]);
+  await waitForFonts(win.document);
+  win.focus();
+  win.print();
+}

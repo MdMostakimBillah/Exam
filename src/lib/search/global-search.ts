@@ -150,6 +150,15 @@ export function getNavSearchItems(params: {
         keywords: ["hall ticket", "print", "download", "প্রবেশপত্র"],
       },
       {
+        id: "nav-sa-exam-papers",
+        category: "page",
+        title: "Exam Papers (OMR)",
+        titleBn: "পরীক্ষার খাতা (OMR)",
+        subtitle: "/super-admin/exam-papers",
+        href: "/super-admin/exam-papers",
+        keywords: ["omr", "exam paper", "answer sheet", "front page", "পরীক্ষার খাতা"],
+      },
+      {
         id: "nav-sa-marks",
         category: "page",
         title: "Marks & Setup",
