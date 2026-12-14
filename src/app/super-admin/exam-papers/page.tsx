@@ -122,15 +122,16 @@ export default function ExamPapersOmrPage() {
     [subjectOptions, subjectId]
   );
 
-  // Sync default 3 titles from Branding + Exam
-  const defaultTitle1 = brand.brandNameBn || brand.brandName || "বাংলাদেশ মাদ্রাসা এসোসিয়েশন";
-  const defaultTitle2 = brand.brandName
-    ? `${brand.brandName} · পরীক্ষা নিয়ন্ত্রণ বিভাগ`
-    : "কেন্দ্রীয় পরীক্ষা নিয়ন্ত্রণ বোর্ড";
+  const toBengaliDigits = (value: string) =>
+    value.replace(/\d/g, (digit) => "০১২৩৪৫৬৭৮৯"[Number(digit)]);
+
+  // Sync default 3 titles from Branding + Exam (Bengali header without English brand prefix)
+  const defaultTitle1 = brand.brandNameBn || "বাংলাদেশ মাদ্রাসা এসোসিয়েশন";
+  const defaultTitle2 = "পরীক্ষা নিয়ন্ত্রণ বিভাগ";
   const defaultTitle3 = exam
-    ? `${exam.name}${exam.academicYear ? ` (${exam.academicYear})` : ""}`
+    ? `${exam.name}${exam.academicYear ? ` (${toBengaliDigits(exam.academicYear)})` : ""}`
     : currentSession?.name
-    ? `পরীক্ষা ${currentSession.name}`
+    ? `পরীক্ষা ${toBengaliDigits(currentSession.name)}`
     : "পরীক্ষা ২০২৬";
 
   useEffect(() => {
