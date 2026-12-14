@@ -15,6 +15,11 @@ import { useExams } from "@/lib/storage/exams";
 import { useClasses } from "@/lib/storage/classes";
 import { downloadExcel } from "@/lib/utils/export-excel";
 import {
+  BULK_STUDENT_PHOTO_MAX_BYTES,
+  compressImageToWebP,
+  getBase64SizeInBytes,
+} from "@/lib/utils/helpers";
+import {
   type BulkStudentDraft,
   type BulkRowValidation,
   createEmptyBulkDraft,
@@ -46,7 +51,21 @@ import {
   Download,
   Sparkles,
   X,
+  ImagePlus,
+  Images,
 } from "lucide-react";
+
+const MAX_PHOTO_SOURCE_BYTES = 20 * 1024 * 1024;
+
+function isImageFile(file: File): boolean {
+  if (file.type && file.type.startsWith("image/")) return true;
+  return /\.(jpe?g|png|webp|gif|bmp|avif|svg)$/i.test(file.name);
+}
+
+function formatPhotoKb(dataUrl: string): string {
+  const bytes = getBase64SizeInBytes(dataUrl);
+  return `${Math.max(1, Math.round(bytes / 1000))}KB`;
+}
 
 type FilterMode = "all" | "valid" | "invalid";
 const GRID_PAGE_SIZE = 25;
@@ -128,8 +147,13 @@ export default function BulkRegistrationPage() {
   const [submitting, setSubmitting] = useState(false);
   const [progress, setProgress] = useState<{ completed: number; total: number } | null>(null);
   const [resultSummary, setResultSummary] = useState<BulkRegisterResult | null>(null);
+  const [bulkPhotoBusy, setBulkPhotoBusy] = useState(false);
+  const [photoBusyKeys, setPhotoBusyKeys] = useState<Record<string, boolean>>({});
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const bulkPhotoInputRef = useRef<HTMLInputElement>(null);
+  const rowPhotoInputRef = useRef<HTMLInputElement>(null);
+  const rowPhotoTargetKeyRef = useRef<string | null>(null);
 
   const validatedRows = useMemo(() => {
     let validOffset = 0;
@@ -142,7 +166,8 @@ export default function BulkRegistrationPage() {
           draft.motherName.trim() ||
           draft.phone.trim() ||
           draft.address.trim() ||
-          draft.dateOfBirth.trim()
+          draft.dateOfBirth.trim() ||
+          draft.photo
       );
       const validation: BulkRowValidation = validateBulkRow(draft, {
         institutions,
@@ -282,6 +307,147 @@ export default function BulkRegistrationPage() {
     } catch (err: any) {
       console.error("[bulk-import] parse failed:", err);
       toast("error", bi("ফাইলটি পড়া যায়নি। টেমপ্লেট ফরম্যাট ব্যবহার করুন।", "Could not read file. Use the CSV or Excel template."));
+    }
+  };
+
+  const compressBulkStudentPhoto = async (file: File): Promise<string> => {
+    if (!isImageFile(file)) {
+      throw new Error("NOT_IMAGE");
+    }
+    if (file.size > MAX_PHOTO_SOURCE_BYTES) {
+      throw new Error("TOO_LARGE");
+    }
+    return compressImageToWebP(file, {
+      maxSide: 600,
+      maxSizeBytes: BULK_STUDENT_PHOTO_MAX_BYTES,
+      initialQuality: 0.85,
+      minQuality: 0.15,
+      minSide: 140,
+    });
+  };
+
+  const triggerRowPhotoPicker = (rowKey: string) => {
+    rowPhotoTargetKeyRef.current = rowKey;
+    rowPhotoInputRef.current?.click();
+  };
+
+  const handleRowPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    const targetKey = rowPhotoTargetKeyRef.current;
+    rowPhotoTargetKeyRef.current = null;
+    e.target.value = "";
+    if (!file || !targetKey) return;
+
+    setPhotoBusyKeys((prev) => ({ ...prev, [targetKey]: true }));
+    try {
+      const webpDataUrl = await compressBulkStudentPhoto(file);
+      updateRowField(targetKey, "photo", webpDataUrl);
+      toast(
+        "success",
+        bi(
+          `ছবি WebP ফরম্যাটে কমপ্রেস হয়েছে (${formatPhotoKb(webpDataUrl)})`,
+          `Photo converted to WebP (${formatPhotoKb(webpDataUrl)})`
+        )
+      );
+    } catch (err: any) {
+      const msg =
+        err?.message === "TOO_LARGE"
+          ? bi("ছবিটি ২০MB এর বেশি — ছোট ছবি দিন", "Image exceeds 20MB limit")
+          : err?.message === "NOT_IMAGE"
+          ? bi("অনুগ্রহ করে একটি বৈধ ছবি ফাইল বাছুন", "Please select a valid image file")
+          : bi("ছবি প্রসেস করা যায়নি", "Could not process image");
+      toast("error", msg);
+    } finally {
+      setPhotoBusyKeys((prev) => {
+        const next = { ...prev };
+        delete next[targetKey];
+        return next;
+      });
+    }
+  };
+
+  const handleBulkPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (picked.length === 0) return;
+
+    picked.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    setBulkPhotoBusy(true);
+
+    try {
+      const processed: Array<{ stem: string; dataUrl: string }> = [];
+      let failedCount = 0;
+
+      for (const file of picked) {
+        try {
+          const dataUrl = await compressBulkStudentPhoto(file);
+          const stem = file.name.replace(/\.[^.]+$/, "").trim().toLowerCase();
+          processed.push({ stem, dataUrl });
+        } catch {
+          failedCount += 1;
+        }
+      }
+
+      if (processed.length === 0) {
+        toast(
+          "error",
+          bi("কোনো বৈধ ছবি প্রক্রিয়া করা যায়নি", "No valid image files could be processed")
+        );
+        return;
+      }
+
+      setRows((prev) => {
+        const next = prev.map((r) => ({ ...r }));
+        const assignedRowIndexes = new Set<number>();
+        const leftovers: Array<{ stem: string; dataUrl: string }> = [];
+
+        // Pass 1: Match filenames to row Roll or Student Name when possible
+        for (const item of processed) {
+          const matchedIdx = next.findIndex((r, idx) => {
+            if (assignedRowIndexes.has(idx) || r.photo) return false;
+            const roll = r.roll.trim().toLowerCase();
+            const name = r.studentName.trim().toLowerCase();
+            return (roll && roll === item.stem) || (name && name === item.stem);
+          });
+          if (matchedIdx !== -1) {
+            next[matchedIdx].photo = item.dataUrl;
+            assignedRowIndexes.add(matchedIdx);
+          } else {
+            leftovers.push(item);
+          }
+        }
+
+        // Pass 2: Assign remaining photos sequentially to rows missing a photo
+        let cursor = 0;
+        for (const item of leftovers) {
+          while (cursor < next.length && next[cursor].photo) {
+            cursor += 1;
+          }
+          if (cursor < next.length) {
+            next[cursor].photo = item.dataUrl;
+            cursor += 1;
+          } else {
+            next.push(
+              createEmptyBulkDraft({
+                className: defaultClassName,
+                photo: item.dataUrl,
+              })
+            );
+            cursor = next.length;
+          }
+        }
+        return next;
+      });
+
+      toast(
+        failedCount > 0 ? "info" : "success",
+        bi(
+          `${processed.length}টি ছবি WebP (<= ৬০KB) হিসেবে যুক্ত হয়েছে${failedCount ? ` · ${failedCount}টি স্কিপড` : ""}`,
+          `Added ${processed.length} WebP photo(s) compressed to <= 60 KB${failedCount ? ` · ${failedCount} skipped` : ""}`
+        )
+      );
+    } finally {
+      setBulkPhotoBusy(false);
     }
   };
 
@@ -528,6 +694,38 @@ export default function BulkRegistrationPage() {
               >
                 <ClipboardPaste className="h-3.5 w-3.5" />
                 {bi("Excel থেকে পেস্ট করুন", "Paste from Excel")}
+              </button>
+              <input
+                ref={bulkPhotoInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                onChange={handleBulkPhotoUpload}
+                className="hidden"
+              />
+              <input
+                ref={rowPhotoInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleRowPhotoUpload}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={bulkPhotoBusy}
+                onClick={() => bulkPhotoInputRef.current?.click()}
+                title={bi(
+                  "ঐচ্ছিক: একাধিক শিক্ষার্থীর ছবি একসাথে নির্বাচন করুন (WebP সর্বোচ্চ ৬০KB)",
+                  "Optional: Select multiple photos at once — auto-converted to WebP <= 60 KB"
+                )}
+                className={`inline-flex items-center gap-1.5 h-9 px-3.5 rounded-md text-xs font-medium border transition-colors disabled:opacity-50 ${
+                  isDark
+                    ? "border-white/[0.1] bg-white/[0.04] text-zinc-200 hover:bg-white/[0.08]"
+                    : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50"
+                }`}
+              >
+                {bulkPhotoBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Images className="h-3.5 w-3.5" />}
+                {bi("একাধিক ছবি (ঐচ্ছিক)", "Add Photos (Optional)")}
               </button>
             </div>
           </div>
@@ -844,7 +1042,7 @@ export default function BulkRegistrationPage() {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1780px] text-left border-collapse">
+            <table className="w-full min-w-[1890px] text-left border-collapse">
               <thead>
                 <tr
                   className={`border-b text-[10px] font-semibold uppercase tracking-wider ${
@@ -856,6 +1054,7 @@ export default function BulkRegistrationPage() {
                   <th className="px-3 py-2.5 w-10">#</th>
                   <th className="px-2 py-2.5 min-w-[140px]">{bi("অবস্থা", "Status")}</th>
                   <th className="px-2 py-2.5 min-w-[120px]">{bi("রেজি নং (স্বয়ংক্রিয়)", "Reg No (Auto)")}</th>
+                  <th className="px-2 py-2.5 min-w-[110px]">{bi("ছবি (ঐচ্ছিক)", "Photo (Opt.)")}</th>
                   <th className="px-2 py-2.5 min-w-[170px]">{bi("শিক্ষার্থীর নাম (EN) *", "Student Name (EN) *")}</th>
                   <th className="px-2 py-2.5 min-w-[150px]">{bi("বাংলা নাম", "Bangla Name")}</th>
                   <th className="px-2 py-2.5 min-w-[125px]">{bi("শ্রেণী *", "Class *")}</th>
@@ -915,6 +1114,52 @@ export default function BulkRegistrationPage() {
                         <span className={`text-[11px] ${isDark ? "text-zinc-600" : "text-zinc-400"}`}>
                           {bi("স্বয়ংক্রিয়", "Auto")}
                         </span>
+                      )}
+                    </td>
+                    <td className="px-1.5 py-1.5">
+                      {photoBusyKeys[draft.rowKey] ? (
+                        <div className="inline-flex items-center gap-1 h-8 px-2 text-[11px] text-zinc-400">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        </div>
+                      ) : draft.photo ? (
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => triggerRowPhotoPicker(draft.rowKey)}
+                            title={bi("ছবি পরিবর্তন করুন", "Change photo")}
+                            className="relative h-8 w-8 rounded overflow-hidden border border-emerald-500/40 shrink-0 hover:opacity-85"
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={draft.photo} alt="" className="h-full w-full object-cover" />
+                          </button>
+                          <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400">
+                            {formatPhotoKb(draft.photo)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => updateRowField(draft.rowKey, "photo", "")}
+                            title={bi("ছবি সরান", "Remove photo")}
+                            aria-label="Remove photo"
+                            className={`p-0.5 rounded ${
+                              isDark ? "text-zinc-500 hover:text-rose-400" : "text-zinc-400 hover:text-rose-600"
+                            }`}
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => triggerRowPhotoPicker(draft.rowKey)}
+                          className={`inline-flex items-center gap-1 h-8 px-2 rounded text-[11px] border border-dashed transition-colors ${
+                            isDark
+                              ? "border-white/[0.14] text-zinc-400 hover:text-white hover:border-white/30"
+                              : "border-zinc-300 text-zinc-500 hover:text-zinc-800 hover:border-zinc-400"
+                          }`}
+                        >
+                          <ImagePlus className="h-3 w-3" />
+                          {bi("ছবি", "Add")}
+                        </button>
                       )}
                     </td>
                     <td className="px-1.5 py-1.5">
@@ -1109,8 +1354,8 @@ export default function BulkRegistrationPage() {
             <div className="text-xs space-y-0.5">
               <p className={`font-medium ${isDark ? "text-zinc-200" : "text-zinc-800"}`}>
                 {bi(
-                  `মোট পূরণকৃত সারি: ${populatedRows.length} · প্রস্তুত: ${readyRows.length} · ত্রুটি: ${invalidRows.length}`,
-                  `Populated: ${populatedRows.length} · Ready to register: ${readyRows.length} · Needs fix: ${invalidRows.length}`
+                  `মোট পূরণকৃত সারি: ${populatedRows.length} · প্রস্তুত: ${readyRows.length} · ত্রুটি: ${invalidRows.length} · ছবি: ${rows.filter((r) => Boolean(r.photo)).length}`,
+                  `Populated: ${populatedRows.length} · Ready to register: ${readyRows.length} · Needs fix: ${invalidRows.length} · Photos: ${rows.filter((r) => Boolean(r.photo)).length}`
                 )}
               </p>
               <p className={isDark ? "text-zinc-500" : "text-zinc-500"}>

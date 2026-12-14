@@ -124,8 +124,9 @@ export async function bulkRegisterStudents(params: {
   const failed: BulkFailedRecord[] = [];
   let processed = 0;
 
-  for (let start = 0; start < items.length; start += CHUNK_SIZE) {
-    const chunk = items.slice(start, start + CHUNK_SIZE);
+  const chunkSize = items.some((i) => i.draft.photo) ? 12 : CHUNK_SIZE;
+  for (let start = 0; start < items.length; start += chunkSize) {
+    const chunk = items.slice(start, start + chunkSize);
 
     const studentPayloads = chunk.map(({ draft, validation }) => {
       const instId = validation.resolvedInstitutionId;
@@ -150,6 +151,7 @@ export async function bulkRegisterStudents(params: {
         mother_name: draft.motherName.trim().toUpperCase(),
         phone: draft.phone.trim(),
         address: draft.address.trim() ? capitalizeWords(draft.address.trim()) : "",
+        photo_url: draft.photo?.trim() || null,
         status: "ACTIVE",
       };
     });

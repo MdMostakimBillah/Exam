@@ -15,6 +15,8 @@ export interface BulkStudentDraft {
   phone: string;
   address: string;
   institutionHint: string;
+  /** Optional compressed WebP base64 data URL (<= 60 KB) */
+  photo?: string;
 }
 
 export interface BulkRowValidation {
@@ -45,6 +47,7 @@ export function createEmptyBulkDraft(defaults?: Partial<BulkStudentDraft>): Bulk
     phone: "",
     address: "",
     institutionHint: defaults?.institutionHint ?? "",
+    photo: defaults?.photo ?? "",
     ...defaults,
   };
 }

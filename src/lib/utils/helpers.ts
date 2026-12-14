@@ -10,6 +10,8 @@ export function cn(...inputs: ClassValue[]) {
  *  proofs, branding images). Photos are stored as base64 in the DB, so a
  * tight cap keeps storage predictable (~150KB ≈ 4,500-5,000 students/GB). */
 export const MAX_IMAGE_SIZE = 150 * 1024;
+/** Tighter WebP photo cap (60 KB = 60,000 bytes) for bulk student uploads. */
+export const BULK_STUDENT_PHOTO_MAX_BYTES = 60 * 1000;
 
 export function generateApplicationId(): string {
   const prefix = 'APP';
@@ -86,6 +88,8 @@ export interface CompressImageOptions {
   maxSide?: number;
   maxSizeBytes?: number;
   initialQuality?: number;
+  minQuality?: number;
+  minSide?: number;
 }
 
 /**
@@ -124,6 +128,8 @@ export async function compressImageToWebP(
 
     let currentSide = Math.min(maxSide, naturalMax);
     let quality = initialQuality;
+    const minQuality = options.minQuality ?? (maxSizeBytes <= 70 * 1024 ? 0.15 : 0.35);
+    const minSide = options.minSide ?? (maxSizeBytes <= 70 * 1024 ? 140 : 300);
 
     const render = (targetSide: number, q: number): string => {
       const scale = Math.min(1, targetSide / naturalMax);
@@ -155,14 +161,22 @@ export async function compressImageToWebP(
     let result = render(currentSide, quality);
 
     // Iteratively decrease quality and/or side until byte size <= maxSizeBytes
-    while (result && getBase64SizeInBytes(result) > maxSizeBytes && (quality > 0.35 || currentSide > 300)) {
-      if (quality > 0.4) {
-        quality = Math.max(0.35, +(quality - 0.1).toFixed(2));
+    while (result && getBase64SizeInBytes(result) > maxSizeBytes && (quality > minQuality || currentSide > minSide)) {
+      if (quality > minQuality + 0.05) {
+        quality = Math.max(minQuality, +(quality - 0.1).toFixed(2));
+      } else if (currentSide > minSide) {
+        currentSide = Math.max(minSide, Math.round(currentSide * 0.78));
+        quality = 0.75;
       } else {
-        currentSide = Math.round(currentSide * 0.8);
-        quality = 0.8;
+        quality = minQuality;
       }
       result = render(currentSide, quality);
+    }
+
+    // Safety net for ultra-dense images: continue downscaling dimensions at minQuality until <= maxSizeBytes
+    while (result && getBase64SizeInBytes(result) > maxSizeBytes && currentSide > 48) {
+      currentSide = Math.max(48, Math.round(currentSide * 0.72));
+      result = render(currentSide, minQuality);
     }
 
     if (!result) {
