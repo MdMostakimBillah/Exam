@@ -38,6 +38,46 @@ export interface BulkRegisterResult {
 const CHUNK_SIZE = 25;
 
 /**
+ * Fetch the next global sequential number for the current year (YYYYNNNNNN).
+ * Tries the SECURITY DEFINER RPC first, then falls back to querying the
+ * current year's max registration_number directly (Super Admin RLS sees all).
+ */
+export async function fetchNextGlobalRegSeq(currentYear: string): Promise<number> {
+  try {
+    const nextRegStr = await generateGlobalRegistrationNumber();
+    if (nextRegStr.startsWith(currentYear) && nextRegStr.length === 10) {
+      const parsed = parseInt(nextRegStr.slice(4), 10);
+      if (!Number.isNaN(parsed) && parsed > 0) return parsed;
+    }
+  } catch {
+    // Fall through to table max lookup
+  }
+
+  try {
+    const supabase = createClient();
+    const { data } = await supabase
+      .from("registrations")
+      .select("registration_number")
+      .like("registration_number", `${currentYear}%`)
+      .order("registration_number", { ascending: false })
+      .limit(20);
+    const maxNum = ((data as { registration_number?: string }[] | null) ?? [])
+      .map((r) => String(r.registration_number || ""))
+      .filter((n) => n.startsWith(currentYear) && n.length === 10)
+      .map((n) => parseInt(n.slice(4), 10))
+      .filter((n) => !Number.isNaN(n))
+      .reduce((a, b) => Math.max(a, b), 0);
+    return maxNum + 1;
+  } catch {
+    return 1;
+  }
+}
+
+export function formatGlobalRegNumber(year: string, seq: number): string {
+  return `${year}${String(seq).padStart(6, "0")}`;
+}
+
+/**
  * Bulk-create student records and linked exam registrations in chunks.
  * Uses PostgreSQL's trg_assign_registration_number BEFORE INSERT trigger to
  * atomically issue sequential YYYYNNNNNN global registration numbers without
@@ -77,17 +117,8 @@ export async function bulkRegisterStudents(params: {
 
   // Query the starting global registration number once so multi-row inserts
   // get distinct sequential YYYYNNNNNN numbers inside each chunk.
-  const currentYear = String(new Date().getFullYear());
-  let nextRegSeq = 1;
-  try {
-    const nextRegStr = await generateGlobalRegistrationNumber();
-    if (nextRegStr.startsWith(currentYear) && nextRegStr.length === 10) {
-      const parsed = parseInt(nextRegStr.slice(4), 10);
-      if (!Number.isNaN(parsed) && parsed > 0) nextRegSeq = parsed;
-    }
-  } catch {
-    // RPC unavailable — falls back to DB trigger row-by-row if sequence collides
-  }
+  const currentYear = String(year);
+  let nextRegSeq = await fetchNextGlobalRegSeq(currentYear);
 
   const created: BulkCreatedRecord[] = [];
   const failed: BulkFailedRecord[] = [];
@@ -145,7 +176,7 @@ export async function bulkRegisterStudents(params: {
     const regPayloads = insertedStudents.map((stu: any) => {
       const inst = institutionMap.get(stu.institution_id);
       const instLabel = (inst?.nameEn || inst?.name || "").trim().toUpperCase();
-      const regNum = `${currentYear}${String(nextRegSeq).padStart(6, "0")}`;
+      const regNum = formatGlobalRegNumber(currentYear, nextRegSeq);
       nextRegSeq += 1;
       return {
         session_id: sessionId,

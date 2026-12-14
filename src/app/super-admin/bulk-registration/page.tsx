@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Select } from "@/components/ui/select";
 import { Pagination } from "@/components/ui/pagination";
 import { LoadingBar } from "@/components/ui/loading-bar";
@@ -27,6 +27,8 @@ import {
 } from "@/lib/bulk/bulk-student-import";
 import {
   bulkRegisterStudents,
+  fetchNextGlobalRegSeq,
+  formatGlobalRegNumber,
   type BulkRegisterResult,
   type PreparedBulkItem,
 } from "@/lib/bulk/bulk-register-service";
@@ -67,6 +69,13 @@ export default function BulkRegistrationPage() {
   const { data: exams = [], isFetching: examsFetching } = useExams(sessionId, 1, 100);
   const { data: classes = [] } = useClasses();
   const instName = useInstitutionName();
+
+  const currentYear = String(new Date().getFullYear());
+  const { data: nextRegSeq = 1 } = useQuery({
+    queryKey: ["registrations", "next-number", currentYear],
+    queryFn: () => fetchNextGlobalRegSeq(currentYear),
+    staleTime: 15 * 1000,
+  });
 
   // Defaults applied to rows missing explicit Institution or Class
   const [defaultInstitutionId, setDefaultInstitutionId] = useState("");
@@ -123,6 +132,7 @@ export default function BulkRegistrationPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const validatedRows = useMemo(() => {
+    let validOffset = 0;
     return rows.map((draft, index) => {
       const hasAnyValue = Boolean(
         draft.studentName.trim() ||
@@ -141,14 +151,19 @@ export default function BulkRegistrationPage() {
         defaultClassName,
         isBn,
       });
+      const previewRegNumber =
+        hasAnyValue && validation.valid
+          ? formatGlobalRegNumber(currentYear, nextRegSeq + validOffset++)
+          : "";
       return {
         rowNumber: index + 1,
         hasAnyValue,
         draft,
         validation,
+        previewRegNumber,
       };
     });
-  }, [rows, institutions, defaultInstitutionId, knownClasses, defaultClassName, isBn]);
+  }, [rows, institutions, defaultInstitutionId, knownClasses, defaultClassName, isBn, currentYear, nextRegSeq]);
 
   const populatedRows = useMemo(
     () => validatedRows.filter((r) => r.hasAnyValue),
@@ -656,6 +671,49 @@ export default function BulkRegistrationPage() {
                 </Link>
               </div>
             </div>
+
+            {resultSummary.created.length > 0 && (
+              <div className={`mt-4 pt-4 border-t overflow-x-auto ${isDark ? "border-white/[0.08]" : "border-zinc-200"}`}>
+                <table className="w-full min-w-[700px] text-left border-collapse text-xs">
+                  <thead>
+                    <tr className={`border-b text-[10px] font-semibold uppercase tracking-wider ${isDark ? "border-white/[0.08] text-zinc-400" : "border-zinc-200 text-zinc-500"}`}>
+                      <th className="py-2 pr-3">#</th>
+                      <th className="py-2 pr-3">{bi("রেজিস্ট্রেশন নম্বর (স্বয়ংক্রিয়)", "Registration No (Auto)")}</th>
+                      <th className="py-2 pr-3">{bi("শিক্ষার্থী আইডি", "Student ID")}</th>
+                      <th className="py-2 pr-3">{bi("শিক্ষার্থীর নাম", "Student Name")}</th>
+                      <th className="py-2 pr-3">{bi("শ্রেণী", "Class")}</th>
+                      <th className="py-2 pr-3">{bi("রোল", "Roll")}</th>
+                      <th className="py-2">{bi("প্রতিষ্ঠান", "Institution")}</th>
+                    </tr>
+                  </thead>
+                  <tbody className={`divide-y ${isDark ? "divide-white/[0.05]" : "divide-zinc-100"}`}>
+                    {resultSummary.created.slice(0, 50).map((item, idx) => (
+                      <tr key={item.registrationId}>
+                        <td className={`py-2 pr-3 font-mono ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>{idx + 1}</td>
+                        <td className="py-2 pr-3">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded font-mono font-semibold text-[11px] bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                            {item.registrationNumber}
+                          </span>
+                        </td>
+                        <td className={`py-2 pr-3 font-mono ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>{item.studentCode}</td>
+                        <td className={`py-2 pr-3 font-medium ${isDark ? "text-white" : "text-zinc-900"}`}>{item.studentName}</td>
+                        <td className={`py-2 pr-3 ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>{item.className}</td>
+                        <td className={`py-2 pr-3 font-mono ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>{item.roll || "-"}</td>
+                        <td className={`py-2 ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>{item.institutionName}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {resultSummary.created.length > 50 && (
+                  <p className={`text-[11px] mt-2 ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
+                    {bi(
+                      `প্রথম ৫০ জন দেখানো হচ্ছে (মোট ${resultSummary.created.length} জনের সম্পূর্ণ তালিকা দেখতে Excel ডাউনলোড করুন)।`,
+                      `Showing first 50 of ${resultSummary.created.length} created students (export Excel for the complete list).`
+                    )}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         )}
 
@@ -786,7 +844,7 @@ export default function BulkRegistrationPage() {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1660px] text-left border-collapse">
+            <table className="w-full min-w-[1780px] text-left border-collapse">
               <thead>
                 <tr
                   className={`border-b text-[10px] font-semibold uppercase tracking-wider ${
@@ -797,6 +855,7 @@ export default function BulkRegistrationPage() {
                 >
                   <th className="px-3 py-2.5 w-10">#</th>
                   <th className="px-2 py-2.5 min-w-[140px]">{bi("অবস্থা", "Status")}</th>
+                  <th className="px-2 py-2.5 min-w-[120px]">{bi("রেজি নং (স্বয়ংক্রিয়)", "Reg No (Auto)")}</th>
                   <th className="px-2 py-2.5 min-w-[170px]">{bi("শিক্ষার্থীর নাম (EN) *", "Student Name (EN) *")}</th>
                   <th className="px-2 py-2.5 min-w-[150px]">{bi("বাংলা নাম", "Bangla Name")}</th>
                   <th className="px-2 py-2.5 min-w-[125px]">{bi("শ্রেণী *", "Class *")}</th>
@@ -812,7 +871,7 @@ export default function BulkRegistrationPage() {
                 </tr>
               </thead>
               <tbody className={`divide-y ${isDark ? "divide-white/[0.05]" : "divide-zinc-100"}`}>
-                {paginatedRows.map(({ rowNumber, hasAnyValue, draft, validation }) => (
+                {paginatedRows.map(({ rowNumber, hasAnyValue, draft, validation, previewRegNumber }) => (
                   <tr
                     key={draft.rowKey}
                     className={
@@ -844,6 +903,17 @@ export default function BulkRegistrationPage() {
                         >
                           <AlertTriangle className="h-3 w-3 shrink-0" />
                           {validation.errors[0]}
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-2 py-2 font-mono text-xs">
+                      {previewRegNumber ? (
+                        <span className={`px-2 py-0.5 rounded font-semibold ${isDark ? "bg-white/[0.06] text-emerald-400" : "bg-emerald-50 text-emerald-700"}`}>
+                          {previewRegNumber}
+                        </span>
+                      ) : (
+                        <span className={`text-[11px] ${isDark ? "text-zinc-600" : "text-zinc-400"}`}>
+                          {bi("স্বয়ংক্রিয়", "Auto")}
                         </span>
                       )}
                     </td>
