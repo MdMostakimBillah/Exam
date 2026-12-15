@@ -328,15 +328,18 @@ export function useInstitutionName() {
   const bn = lang === 'bn';
   return useCallback((value?: string | null, id?: string) => {
     const raw = String(value ?? '').trim();
+    const rawUpper = raw.toUpperCase();
     const inst =
       (id ? institutions.find((i) => i.id === id) : undefined) ||
-      (raw
+      (rawUpper
         ? institutions.find(
-            (i) => (i.name || '').trim() === raw || (i.nameEn || '').trim() === raw
+            (i) =>
+              (i.name || '').trim().toUpperCase() === rawUpper ||
+              (i.nameEn || '').trim().toUpperCase() === rawUpper
           )
         : undefined);
     if (!inst) return raw;
-    if (bn) return raw || inst.name;
+    if (bn) return inst.name || raw;
     return inst.nameEn || raw || inst.name;
   }, [institutions, bn]);
 }

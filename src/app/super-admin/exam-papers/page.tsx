@@ -18,6 +18,7 @@ import { useExams } from "@/lib/storage/exams";
 import { useClasses } from "@/lib/storage/classes";
 import { useCurrentSession } from "@/lib/storage/sessions";
 import { useBranding, BRANDING_DEFAULTS, type BrandingSettings } from "@/lib/storage/branding";
+import { useInstitutionName } from "@/lib/storage/institutions";
 import { openPrintWindow } from "@/lib/pdf/admit-card-pdf";
 import { exportOmrSheetsPdf, printOmrSheets } from "@/lib/pdf/omr-sheet-canvas";
 import { OmrSheetTemplate } from "@/components/omr/omr-sheet-template";
@@ -75,6 +76,8 @@ export default function ExamPapersOmrPage() {
   const { data: classes = [] } = useClasses();
   const { data: brandData } = useBranding();
   const brand: BrandingSettings = { ...BRANDING_DEFAULTS, ...(brandData ?? {}) };
+  // Stored admit_cards carry Bangla institution_name; English UI renders name_en.
+  const instName = useInstitutionName();
 
   const [mode, setMode] = useState<SheetMode>("students");
   const [examId, setExamId] = useState("");
@@ -154,11 +157,11 @@ export default function ExamPapersOmrPage() {
       if (exam && c.examName !== exam.name) return false;
       if (className && c.className !== className) return false;
       if (!q) return true;
-      return `${c.studentName} ${c.registrationNumber} ${c.roll} ${c.institutionName} ${c.examCenter}`
+      return `${c.studentName} ${c.registrationNumber} ${c.roll} ${c.institutionName} ${instName(c.institutionName)} ${c.examCenter}`
         .toLowerCase()
         .includes(q);
     });
-  }, [cards, exam, className, search]);
+  }, [cards, exam, className, search, instName]);
 
   const totalPages = Math.max(1, Math.ceil(filteredCards.length / pageSize));
   const safePage = Math.min(currentPage, totalPages);
@@ -241,7 +244,7 @@ export default function ExamPapersOmrPage() {
         registrationNumber: card.registrationNumber,
         studentName: card.studentName,
         className: card.className,
-        studentMeta: `${card.className}${card.institutionName ? ` · ${card.institutionName}` : ""}`,
+        studentMeta: `${card.className}${card.institutionName ? ` · ${instName(card.institutionName)}` : ""}`,
         fillBubbles,
         qrText: sharedQrText,
       };
@@ -847,8 +850,11 @@ export default function ExamPapersOmrPage() {
                         <TableCell className={`font-medium ${isDark ? "text-zinc-100" : "text-zinc-800"}`}>
                           {c.studentName}
                         </TableCell>
-                        <TableCell className={`hidden md:table-cell max-w-[190px] truncate text-xs ${subtext}`}>
-                          {c.institutionName}
+                        <TableCell
+                          title={instName(c.institutionName)}
+                          className={`hidden md:table-cell max-w-[190px] truncate text-xs ${subtext}`}
+                        >
+                          {instName(c.institutionName)}
                         </TableCell>
                         <TableCell className="hidden lg:table-cell font-mono text-xs">
                           {c.registrationNumber}
