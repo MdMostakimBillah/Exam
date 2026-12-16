@@ -359,7 +359,7 @@ function drawQrCode(
     let qr = qrMatrixCache.get(key);
     if (!qr) {
       qr = QRCodeMod.create(key, { errorCorrectionLevel: "M" });
-      if (qrMatrixCache.size > 32) qrMatrixCache.clear();
+      if (qrMatrixCache.size > 256) qrMatrixCache.clear();
       qrMatrixCache.set(key, qr);
     }
     const n: number = qr.modules.size;

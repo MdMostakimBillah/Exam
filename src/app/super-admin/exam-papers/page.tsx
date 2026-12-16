@@ -219,16 +219,9 @@ export default function ExamPapersOmrPage() {
     selection.toggleAll();
   };
 
-  // Shared QR payload kept identical across every generated OMR page
-  const getSharedQrText = () => {
-    const origin = typeof window !== "undefined" ? window.location.origin : "";
-    const base = origin ? `${origin}/result` : "/result";
-    return exam?.code ? `${base}?exam=${encodeURIComponent(exam.code)}` : base;
-  };
-
-  // Assemble OmrSheetView list with fixed random outer digits + incrementing middle 3 digits
+  // Assemble OmrSheetView list with fixed random outer digits + incrementing middle 3 digits.
+  // Each page's QR code encodes that page's unique 7-digit serial number across all 3 sections.
   const buildStudentOmrViews = (items: AdmitCard[], reserveBatch = true): OmrSheetView[] => {
-    const sharedQrText = getSharedQrText();
     const serials = generateComplexUniqueSerials(items.length, { reserveBatch });
     return items.map((card, idx) => {
       const serial = serials[idx];
@@ -246,7 +239,7 @@ export default function ExamPapersOmrPage() {
         className: card.className,
         studentMeta: `${card.className}${card.institutionName ? ` · ${instName(card.institutionName)}` : ""}`,
         fillBubbles,
-        qrText: sharedQrText,
+        qrText: serial,
       };
     });
   };
@@ -254,7 +247,6 @@ export default function ExamPapersOmrPage() {
   const buildBlankOmrViews = (count: number, reserveBatch = true): OmrSheetView[] => {
     const clamped = Math.max(MIN_OMR_DOWNLOAD, Math.min(MAX_OMR_DOWNLOAD, count));
     const serials = generateComplexUniqueSerials(clamped, { reserveBatch });
-    const sharedQrText = getSharedQrText();
     return serials.map((serial, i) => ({
       key: `blank-${serial}-${i}`,
       title1: title1 || defaultTitle1,
@@ -265,7 +257,7 @@ export default function ExamPapersOmrPage() {
       subjectCode: selectedSubject?.code || "",
       subjectName: selectedSubject?.name || "",
       fillBubbles: Boolean(selectedSubject?.code && fillBubbles),
-      qrText: sharedQrText,
+      qrText: serial,
     }));
   };
 
