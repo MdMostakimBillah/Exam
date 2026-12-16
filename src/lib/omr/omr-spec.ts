@@ -11,16 +11,29 @@ export const OMR_PX_PER_MM = 96 / 25.4;
 export const OMR_A4_W_PX = OMR_A4_W_MM * OMR_PX_PER_MM; // ~793.7
 export const OMR_A4_H_PX = OMR_A4_H_MM * OMR_PX_PER_MM; // ~1122.5
 
-// Original reference coordinate space: outer frame is (73..1200, 92..1572) = 1127 × 1480
+// Reference coordinate space mapped onto A4 Portrait (210 × 297 mm):
+// Outer black frame spans x = 73..1200 (width 1127), y = 92..1777 (height 1685).
+// Left gets a 12mm paper binding margin; Top, Right, and Bottom stay tight (2mm).
 export const OMR_REF_W = 1275;
-export const OMR_REF_H = 1650;
-export const OMR_FRAME_CX = (73 + 1200) / 2; // 636.5
-export const OMR_FRAME_CY = (92 + 1572) / 2; // 832
+export const OMR_REF_H = 1860;
+export const OMR_FRAME_X1 = 73;
+export const OMR_FRAME_X2 = 1200;
+export const OMR_FRAME_Y1 = 92;
+export const OMR_FRAME_Y2 = 1777;
+export const OMR_FRAME_CX = (OMR_FRAME_X1 + OMR_FRAME_X2) / 2; // 636.5
+export const OMR_FRAME_CY = (OMR_FRAME_Y1 + OMR_FRAME_Y2) / 2; // 934.5
 
-// Uniform scale keeps every OMR circle perfectly round inside A4 portrait
-export const OMR_UNIFORM_SCALE = 0.665;
-export const OMR_OFFSET_X = OMR_A4_W_PX / 2 - OMR_FRAME_CX * OMR_UNIFORM_SCALE; // ~-26.4
-export const OMR_OFFSET_Y = OMR_A4_H_PX / 2 - OMR_FRAME_CY * OMR_UNIFORM_SCALE; // ~7.95
+export const OMR_BIND_LEFT_MM = 12;
+export const OMR_EDGE_MARGIN_MM = 2;
+
+const OMR_LEFT_PX = OMR_BIND_LEFT_MM * OMR_PX_PER_MM;
+const OMR_EDGE_PX = OMR_EDGE_MARGIN_MM * OMR_PX_PER_MM;
+
+// Uniform scale keeps every OMR circle round & QR square while filling A4 height cleanly
+export const OMR_UNIFORM_SCALE =
+  (OMR_A4_W_PX - OMR_LEFT_PX - OMR_EDGE_PX) / (OMR_FRAME_X2 - OMR_FRAME_X1); // ~0.6573
+export const OMR_OFFSET_X = OMR_LEFT_PX - OMR_FRAME_X1 * OMR_UNIFORM_SCALE; // ~-2.63
+export const OMR_OFFSET_Y = OMR_EDGE_PX - OMR_FRAME_Y1 * OMR_UNIFORM_SCALE; // ~-52.91
 
 export const OMR_RED = "#e02020";
 export const OMR_PINK = "#f3a3a3";
@@ -58,8 +71,8 @@ export interface OmrSheetView {
 
 export const OMR_SECTION1_INFO_Y1 = 216;
 export const OMR_SECTION1_INFO_Y2 = 269;
-export const OMR_SECTION2_INFO_Y1 = 676;
-export const OMR_SECTION2_INFO_Y2 = 718;
+export const OMR_SECTION2_INFO_Y1 = 744;
+export const OMR_SECTION2_INFO_Y2 = 786;
 
 export interface OmrInfoBoxSpec {
   x1: number;

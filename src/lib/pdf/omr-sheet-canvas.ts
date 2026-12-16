@@ -150,8 +150,8 @@ function drawCandidateInfo(
   const metaLineH = 14;
   const gap = nameLines.length > 0 && metaLines.length > 0 ? 4 : 0;
   const totalH = nameLines.length * nameLineH + metaLines.length * metaLineH + gap;
-  // Center vertically inside (312..404)
-  let y = 358 - totalH / 2;
+  // Center vertically inside (312..428)
+  let y = 370 - totalH / 2;
 
   ctx.fillStyle = OMR_INK;
   ctx.textAlign = "center";
@@ -431,11 +431,11 @@ export function renderOmrSheetOnCanvas(
   ctx.scale(OMR_UNIFORM_SCALE, OMR_UNIFORM_SCALE);
 
   // Outer black frame + optical track lines + alignment fiducials
-  bx(ctx, 73, 92, 1200, 1572, { stroke: OMR_INK });
-  [100, 110, 168].forEach((x) => drawDottedVLine(ctx, x, 93, 1478));
+  bx(ctx, 73, 92, 1200, 1777, { stroke: OMR_INK });
+  [100, 110, 168].forEach((x) => drawDottedVLine(ctx, x, 93, 1683));
   drawFiducialX(ctx, 137, 112);
   drawFiducialX(ctx, 1173, 112);
-  drawFiducialX(ctx, 1173, 594);
+  drawFiducialX(ctx, 1173, 662);
 
   // 7-digit serial boxes (top-right of Section 1 and Section 2)
   const serialDigits = formatSerialDigits(view.serialNumber);
@@ -460,8 +460,8 @@ export function renderOmrSheetOnCanvas(
       ctx,
       cx,
       30,
-      22,
-      buildDigitRows(333, 22, 0, 9, shade, view.fillBubbles ? d : undefined)
+      24,
+      buildDigitRows(335, 24, 0, 9, shade, view.fillBubbles ? d : undefined)
     );
   }
 
@@ -479,8 +479,8 @@ export function renderOmrSheetOnCanvas(
       ctx,
       cx,
       30,
-      22,
-      buildDigitRows(333, 22, 0, 9, shade, view.fillBubbles ? d : undefined)
+      24,
+      buildDigitRows(335, 24, 0, 9, shade, view.fillBubbles ? d : undefined)
     );
   }
 
@@ -498,8 +498,8 @@ export function renderOmrSheetOnCanvas(
       ctx,
       cx,
       30,
-      22,
-      buildDigitRows(333, 22, 0, 9, shade, view.fillBubbles ? d : undefined)
+      24,
+      buildDigitRows(335, 24, 0, 9, shade, view.fillBubbles ? d : undefined)
     );
   }
 
@@ -511,96 +511,96 @@ export function renderOmrSheetOnCanvas(
     ctx,
     860,
     30,
-    22,
+    24,
     Array.from({ length: 9 }, (_, i) => ({
       digit: i + 1,
-      y: 355 + i * 22,
+      y: 359 + i * 24,
       shade: i % 2 === 1,
     }))
   );
 
   // Candidate Name box
-  bx(ctx, 948, 278, 1180, 410);
+  bx(ctx, 948, 278, 1180, 435);
   tx(ctx, 1064, 293, "পরীক্ষার্থীর নাম", 18, { underline: true });
   if (view.studentName || view.studentMeta) {
     drawCandidateInfo(ctx, view.studentName, view.studentMeta);
   }
 
   // Invigilator signature box
-  bx(ctx, 948, 453, 1180, 545);
-  tx(ctx, 1064, 532, "ইনভিজিলেটরের স্বাক্ষর ও তারিখ", 13, { underline: true });
+  bx(ctx, 948, 473, 1180, 605);
+  tx(ctx, 1064, 590, "ইনভিজিলেটরের স্বাক্ষর ও তারিখ", 13, { underline: true });
 
   // ── SCISSORS CUT 1 ────────────────────────────────────────────────────
-  drawScissorLine(ctx, 569);
-  tx(ctx, 318, 598, "পরীক্ষক/নিরীক্ষক/প্রধান পরীক্ষকের অংশ", 14, { bold: false });
+  drawScissorLine(ctx, 637);
+  tx(ctx, 318, 666, "পরীক্ষক/নিরীক্ষক/প্রধান পরীক্ষকের অংশ", 14, { bold: false });
 
   // ── SECTION 2: Examiner / Scrutinizer / Head Examiner Part ────────────
-  drawSerialBoxes(ctx, serialDigits, 582, 605);
-  drawTitles(ctx, 683, 597, view);
+  drawSerialBoxes(ctx, serialDigits, 650, 673);
+  drawTitles(ctx, 683, 665, view);
   drawInfoBoxesRow(ctx, view, OMR_SECTION2_INFO_BOXES, OMR_SECTION2_INFO_Y1, OMR_SECTION2_INFO_Y2);
 
-  bx(ctx, 188, 725, 278, 806);
-  tx(ctx, 233, 763, "বিষয় কোড", 19);
+  bx(ctx, 188, 793, 278, 874);
+  tx(ctx, 233, 831, "বিষয় কোড", 19);
   drawBubbleCol(
     ctx,
     233,
     30,
-    24,
-    [1, 2, 3, 4].map((d, i) => ({ digit: d, y: 841 + i * 24, shade: true }))
+    26,
+    [1, 2, 3, 4].map((d, i) => ({ digit: d, y: 911 + i * 26, shade: true }))
   );
 
-  bx(ctx, 308, 725, 488, 806);
-  tx(ctx, 398, 763, "পরীক্ষক কোড", 19);
+  bx(ctx, 308, 793, 488, 874);
+  tx(ctx, 398, 831, "পরীক্ষক কোড", 19);
   for (let c = 0; c < 6; c++) {
     const cx = 323 + 30 * c;
     const shade = c % 2 === 0;
-    bx(ctx, cx - 15, 806, cx + 15, 827, { fill: shade ? OMR_PINK : undefined });
-    drawBubbleCol(ctx, cx, 30, 24, buildDigitRows(839, 24, 0, 9, shade));
+    bx(ctx, cx - 15, 874, cx + 15, 895, { fill: shade ? OMR_PINK : undefined });
+    drawBubbleCol(ctx, cx, 30, 26, buildDigitRows(909, 26, 0, 9, shade));
   }
 
-  bx(ctx, 518, 725, 638, 806);
-  tx(ctx, 578, 757, "উত্তরপত্রের\nক্রমিক নম্বর\n(পরীক্ষক কর্তৃক\nপ্রদত্ত)", 13);
+  bx(ctx, 518, 793, 638, 874);
+  tx(ctx, 578, 825, "উত্তরপত্রের\nক্রমিক নম্বর\n(পরীক্ষক কর্তৃক\nপ্রদত্ত)", 13);
   for (let c = 0; c < 3; c++) {
     const cx = 533 + 30 * c;
     const shade = c % 2 === 0;
-    bx(ctx, cx - 15, 806, cx + 15, 827, { fill: shade ? OMR_PINK : undefined });
-    drawBubbleCol(ctx, cx, 30, 24, buildDigitRows(839, 24, 0, 9, shade));
+    bx(ctx, cx - 15, 874, cx + 15, 895, { fill: shade ? OMR_PINK : undefined });
+    drawBubbleCol(ctx, cx, 30, 26, buildDigitRows(909, 26, 0, 9, shade));
   }
 
-  bx(ctx, 638, 725, 728, 806);
-  tx(ctx, 683, 765, "অতিরিক্ত\nউত্তরপত্রের\nসংখ্যা", 14);
-  bx(ctx, 668, 806, 698, 827, { fill: OMR_PINK });
+  bx(ctx, 638, 793, 728, 874);
+  tx(ctx, 683, 833, "অতিরিক্ত\nউত্তরপত্রের\nসংখ্যা", 14);
+  bx(ctx, 668, 874, 698, 895, { fill: OMR_PINK });
   drawBubbleCol(
     ctx,
     683,
     30,
-    24,
+    26,
     Array.from({ length: 9 }, (_, i) => ({
       digit: i + 1,
-      y: 839 + i * 24,
+      y: 909 + i * 26,
       shade: i % 2 === 0,
     }))
   );
 
-  bx(ctx, 758, 725, 848, 806);
-  tx(ctx, 803, 765, "প্রাপ্ত মোট নম্বর", 13);
-  bx(ctx, 758, 806, 848, 827);
-  drawBubbleCol(ctx, 773, 30, 24, buildDigitRows(839, 24, 0, 1, true));
-  bx(ctx, 758, 806, 788, 827, { fill: OMR_PINK });
-  drawBubbleCol(ctx, 803, 30, 24, buildDigitRows(839, 24, 0, 9, false));
-  drawBubbleCol(ctx, 833, 30, 24, buildDigitRows(839, 24, 0, 9, true));
-  bx(ctx, 818, 806, 848, 827, { fill: OMR_PINK });
+  bx(ctx, 758, 793, 848, 874);
+  tx(ctx, 803, 833, "প্রাপ্ত মোট নম্বর", 13);
+  bx(ctx, 758, 874, 848, 895);
+  drawBubbleCol(ctx, 773, 30, 26, buildDigitRows(909, 26, 0, 1, true));
+  bx(ctx, 758, 874, 788, 895, { fill: OMR_PINK });
+  drawBubbleCol(ctx, 803, 30, 26, buildDigitRows(909, 26, 0, 9, false));
+  drawBubbleCol(ctx, 833, 30, 26, buildDigitRows(909, 26, 0, 9, true));
+  bx(ctx, 818, 874, 848, 895, { fill: OMR_PINK });
 
-  bx(ctx, 878, 725, 983, 806);
-  tx(ctx, 930, 765, "প্রধান পরীক্ষক কর্তৃক\nযাচাইয়ের পরে প্রাপ্ত\nনম্বর", 11.5);
-  drawBubbleCol(ctx, 898, 34, 24, buildDigitRows(839, 24, 0, 1, true));
-  bx(ctx, 881, 806, 915, 827, { fill: OMR_PINK });
-  drawBubbleCol(ctx, 932, 34, 24, buildDigitRows(839, 24, 0, 9, false));
-  drawBubbleCol(ctx, 966, 34, 24, buildDigitRows(839, 24, 0, 9, true));
-  bx(ctx, 949, 806, 983, 827, { fill: OMR_PINK });
+  bx(ctx, 878, 793, 983, 874);
+  tx(ctx, 930, 833, "প্রধান পরীক্ষক কর্তৃক\nযাচাইয়ের পরে প্রাপ্ত\nনম্বর", 11.5);
+  drawBubbleCol(ctx, 898, 34, 26, buildDigitRows(909, 26, 0, 1, true));
+  bx(ctx, 881, 874, 915, 895, { fill: OMR_PINK });
+  drawBubbleCol(ctx, 932, 34, 26, buildDigitRows(909, 26, 0, 9, false));
+  drawBubbleCol(ctx, 966, 34, 26, buildDigitRows(909, 26, 0, 9, true));
+  bx(ctx, 949, 874, 983, 895, { fill: OMR_PINK });
 
-  bx(ctx, 1008, 725, 1180, 828);
-  tx(ctx, 1088, 817, "পরীক্ষকের স্বাক্ষর", 13);
+  bx(ctx, 1008, 793, 1180, 906);
+  tx(ctx, 1088, 894, "পরীক্ষকের স্বাক্ষর", 13);
 
   const drawKodBox = (y1: number, y2: number, label: string) => {
     bx(ctx, 1008, y1, 1180, y2);
@@ -609,18 +609,18 @@ export function renderOmrSheetOnCanvas(
     tx(ctx, 1034, y2 - 12, "কোড", 12, { bold: false });
     for (let i = 0; i < 4; i++) bx(ctx, 1060 + i * 30, y2 - 23, 1090 + i * 30, y2);
   };
-  drawKodBox(852, 948, "নিরীক্ষকের স্বাক্ষর");
-  drawKodBox(973, 1070, "প্রধান পরীক্ষকের স্বাক্ষর");
-  drawQrCode(ctx, QRCodeMod, 185, 963, 100, view.qrText);
+  drawKodBox(932, 1044, "নিরীক্ষকের স্বাক্ষর");
+  drawKodBox(1070, 1192, "প্রধান পরীক্ষকের স্বাক্ষর");
+  drawQrCode(ctx, QRCodeMod, 185, 1085, 100, view.qrText);
 
   // ── SCISSORS CUT 2 ────────────────────────────────────────────────────
-  drawScissorLine(ctx, 1089);
+  drawScissorLine(ctx, 1225);
 
   // ── SECTION 3: Answer Script Part ─────────────────────────────────────
-  tx(ctx, 308, 1122, "উত্তরপত্রের অংশ", 14, { bold: false });
-  drawTitles(ctx, 652, 1122, view);
-  drawTimingMarks(ctx, 1203, 1253, 1, 1240);
-  drawQrCode(ctx, QRCodeMod, 1040, 1105, 100, view.qrText);
+  tx(ctx, 308, 1258, "উত্তরপত্রের অংশ", 14, { bold: false });
+  drawTitles(ctx, 652, 1258, view);
+  drawTimingMarks(ctx, 1339, 1389, 1, 1376);
+  drawQrCode(ctx, QRCodeMod, 1040, 1241, 100, view.qrText);
 
   const drawSec3HeaderBox = (
     x1: number,
@@ -632,14 +632,14 @@ export function renderOmrSheetOnCanvas(
     evenSplit = false,
     prefill?: string[]
   ) => {
-    bx(ctx, x1, 1267, x2, 1351);
-    tx(ctx, (x1 + x2) / 2, 1296, title, sz);
+    bx(ctx, x1, 1403, x2, 1487);
+    tx(ctx, (x1 + x2) / 2, 1432, title, sz);
     const cellW = evenSplit ? (x2 - x1) / n : w;
     for (let i = 0; i < n; i++) {
       const a = x1 + i * cellW;
-      bx(ctx, a, 1328, a + cellW, 1351);
+      bx(ctx, a, 1464, a + cellW, 1487);
       const val = prefill?.[i]?.trim();
-      if (val) tx(ctx, a + cellW / 2, 1339.5, val, 14, { font: FONT_NUM });
+      if (val) tx(ctx, a + cellW / 2, 1475.5, val, 14, { font: FONT_NUM });
     }
   };
   drawSec3HeaderBox(188, 278, "বিষয় কোড", 3, 30, 17, false, subDigits);
@@ -648,32 +648,32 @@ export function renderOmrSheetOnCanvas(
   drawSec3HeaderBox(668, 788, "প্রধান পরীক্ষকের\nকোড", 4, 30, 14);
   drawSec3HeaderBox(818, 983, "উত্তরপত্রের ক্রমিক নম্বর\n(পরীক্ষক কর্তৃক প্রদত্ত)", 3, 0, 13, true);
 
-  bx(ctx, 1008, 1267, 1180, 1351);
-  tx(ctx, 1088, 1339, "পরীক্ষকের স্বাক্ষর", 13);
-  bx(ctx, 1008, 1365, 1180, 1445);
-  tx(ctx, 1094, 1433, "নিরীক্ষকের স্বাক্ষর", 13);
-  bx(ctx, 1008, 1463, 1180, 1560);
-  tx(ctx, 1094, 1547, "প্রধান পরীক্ষকের স্বাক্ষর", 13);
+  bx(ctx, 1008, 1403, 1180, 1487);
+  tx(ctx, 1088, 1475, "পরীক্ষকের স্বাক্ষর", 13);
+  bx(ctx, 1008, 1503, 1180, 1623);
+  tx(ctx, 1094, 1610, "নিরীক্ষকের স্বাক্ষর", 13);
+  bx(ctx, 1008, 1643, 1180, 1765);
+  tx(ctx, 1094, 1752, "প্রধান পরীক্ষকের স্বাক্ষর", 13);
 
   // Question marks grid (1..20)
-  bx(ctx, 188, 1363, 218, 1463);
-  txVertical(ctx, 203, 1413, "প্রাপ্ত নম্বর", 14);
-  bx(ctx, 188, 1463, 218, 1560);
-  txVertical(ctx, 203, 1512, "প্রশ্ন নম্বর", 14);
+  bx(ctx, 188, 1503, 218, 1634);
+  txVertical(ctx, 203, 1568.5, "প্রাপ্ত নম্বর", 14);
+  bx(ctx, 188, 1634, 218, 1765);
+  txVertical(ctx, 203, 1699.5, "প্রশ্ন নম্বর", 14);
 
   OMR_BENGALI_QUESTION_NUMS.forEach((n, i) => {
     const x = 218 + i * 30;
-    bx(ctx, x, 1363, x + 30, 1463);
-    bx(ctx, x, 1463, x + 30, 1560);
-    txVertical(ctx, x + 15, 1512, n, 15);
+    bx(ctx, x, 1503, x + 30, 1634);
+    bx(ctx, x, 1634, x + 30, 1765);
+    txVertical(ctx, x + 15, 1699.5, n, 15);
   });
 
-  bx(ctx, 818, 1363, 848, 1463);
-  bx(ctx, 818, 1463, 848, 1560);
-  txVertical(ctx, 833, 1512, "প্রাপ্ত মোট", 14);
+  bx(ctx, 818, 1503, 848, 1634);
+  bx(ctx, 818, 1634, 848, 1765);
+  txVertical(ctx, 833, 1699.5, "প্রাপ্ত মোট", 14);
 
-  bx(ctx, 848, 1363, 983, 1560);
-  txVertical(ctx, 915, 1460, "প্রাপ্ত মোট নম্বর মার্কের অংশের\nঘরে ভুলে বৃত্ত ভরাট করতে হবে", 13);
+  bx(ctx, 848, 1503, 983, 1765);
+  txVertical(ctx, 915, 1634, "প্রাপ্ত মোট নম্বর মার্কের অংশের\nঘরে ভুলে বৃত্ত ভরাট করতে হবে", 13);
 
   ctx.restore();
 }

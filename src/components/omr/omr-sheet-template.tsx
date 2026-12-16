@@ -441,7 +441,7 @@ export function OmrSheetTemplate({
         }}
       >
         {/* Outer frame + dotted optical track lines + alignment fiducials */}
-        <Box x1={73} y1={92} x2={1200} y2={1572} stroke={OMR_INK} />
+        <Box x1={73} y1={92} x2={1200} y2={1777} stroke={OMR_INK} />
         {[100, 110, 168].map((x) => (
           <div
             key={x}
@@ -449,14 +449,14 @@ export function OmrSheetTemplate({
               position: "absolute",
               left: `${x}px`,
               top: "93px",
-              height: "1478px",
+              height: "1683px",
               borderLeft: "1.5px dotted #333333",
             }}
           />
         ))}
         <FiducialX x={137} y={112} />
         <FiducialX x={1173} y={112} />
-        <FiducialX x={1173} y={594} />
+        <FiducialX x={1173} y={662} />
 
         {/* 7-digit serial boxes (Section 1) */}
         <SerialBoxes digits={serialDigits} y1={97} y2={120} />
@@ -485,8 +485,8 @@ export function OmrSheetTemplate({
               <BubbleCol
                 cx={cx}
                 w={30}
-                p={22}
-                y0={333}
+                p={24}
+                y0={335}
                 from={0}
                 to={9}
                 shade={shade}
@@ -510,8 +510,8 @@ export function OmrSheetTemplate({
               <BubbleCol
                 cx={cx}
                 w={30}
-                p={22}
-                y0={333}
+                p={24}
+                y0={335}
                 from={0}
                 to={9}
                 shade={shade}
@@ -535,8 +535,8 @@ export function OmrSheetTemplate({
               <BubbleCol
                 cx={cx}
                 w={30}
-                p={22}
-                y0={333}
+                p={24}
+                y0={335}
                 from={0}
                 to={9}
                 shade={shade}
@@ -553,15 +553,15 @@ export function OmrSheetTemplate({
         <BubbleCol
           cx={860}
           w={30}
-          p={22}
-          y0={355}
+          p={24}
+          y0={359}
           from={1}
           to={9}
           shade={(i) => i % 2 === 1}
         />
 
         {/* Candidate name & Invigilator signature */}
-        <Box x1={948} y1={278} x2={1180} y2={410} />
+        <Box x1={948} y1={278} x2={1180} y2={435} />
         <Label cx={1064} cy={293} text="পরীক্ষার্থীর নাম" size={18} underline />
         {(view.studentName || view.studentMeta) && (
           <div
@@ -570,7 +570,7 @@ export function OmrSheetTemplate({
               left: "956px",
               top: "312px",
               width: "216px",
-              height: "92px",
+              height: "116px",
               display: "flex",
               flexDirection: "column",
               alignItems: "center",
@@ -611,25 +611,25 @@ export function OmrSheetTemplate({
           </div>
         )}
 
-        <Box x1={948} y1={453} x2={1180} y2={545} />
-        <Label cx={1064} cy={532} text="ইনভিজিলেটরের স্বাক্ষর ও তারিখ" size={13} underline />
+        <Box x1={948} y1={473} x2={1180} y2={605} />
+        <Label cx={1064} cy={590} text="ইনভিজিলেটরের স্বাক্ষর ও তারিখ" size={13} underline />
 
         {/* ── SCISSORS 1 ────────────────────────────────────────────────── */}
         <div
           style={{
             position: "absolute",
             left: "168px",
-            top: "569px",
+            top: "637px",
             width: "1012px",
             borderTop: "1.5px dotted #333333",
           }}
         />
-        <Label cx={158} cy={568} text="✂" size={22} bold={false} />
-        <Label cx={318} cy={598} text="পরীক্ষক/নিরীক্ষক/প্রধান পরীক্ষকের অংশ" size={14} bold={false} />
+        <Label cx={158} cy={636} text="✂" size={22} bold={false} />
+        <Label cx={318} cy={666} text="পরীক্ষক/নিরীক্ষক/প্রধান পরীক্ষকের অংশ" size={14} bold={false} />
 
         {/* ── SECTION 2 ─────────────────────────────────────────────────── */}
-        <SerialBoxes digits={serialDigits} y1={582} y2={605} />
-        <Titles cx={683} y={597} view={view} />
+        <SerialBoxes digits={serialDigits} y1={650} y2={673} />
+        <Titles cx={683} y={665} view={view} />
         <InfoBoxesRow
           view={view}
           boxes={OMR_SECTION2_INFO_BOXES}
@@ -637,27 +637,27 @@ export function OmrSheetTemplate({
           y2={OMR_SECTION2_INFO_Y2}
         />
 
-        <Box x1={188} y1={725} x2={278} y2={806} />
-        <Label cx={233} cy={763} text="বিষয় কোড" size={19} />
-        <BubbleCol cx={233} w={30} p={24} y0={841} from={1} to={4} shade={true} />
+        <Box x1={188} y1={793} x2={278} y2={874} />
+        <Label cx={233} cy={831} text="বিষয় কোড" size={19} />
+        <BubbleCol cx={233} w={30} p={26} y0={911} from={1} to={4} shade={true} />
 
-        <Box x1={308} y1={725} x2={488} y2={806} />
-        <Label cx={398} cy={763} text="পরীক্ষক কোড" size={19} />
+        <Box x1={308} y1={793} x2={488} y2={874} />
+        <Label cx={398} cy={831} text="পরীক্ষক কোড" size={19} />
         {[0, 1, 2, 3, 4, 5].map((c) => {
           const cx = 323 + 30 * c;
           const shade = c % 2 === 0;
           return (
             <React.Fragment key={c}>
-              <Box x1={cx - 15} y1={806} x2={cx + 15} y2={827} fill={shade} />
-              <BubbleCol cx={cx} w={30} p={24} y0={839} from={0} to={9} shade={shade} />
+              <Box x1={cx - 15} y1={874} x2={cx + 15} y2={895} fill={shade} />
+              <BubbleCol cx={cx} w={30} p={26} y0={909} from={0} to={9} shade={shade} />
             </React.Fragment>
           );
         })}
 
-        <Box x1={518} y1={725} x2={638} y2={806} />
+        <Box x1={518} y1={793} x2={638} y2={874} />
         <Label
           cx={578}
-          cy={757}
+          cy={825}
           text={"উত্তরপত্রের\nক্রমিক নম্বর\n(পরীক্ষক কর্তৃক\nপ্রদত্ত)"}
           size={13}
         />
@@ -666,53 +666,53 @@ export function OmrSheetTemplate({
           const shade = c % 2 === 0;
           return (
             <React.Fragment key={c}>
-              <Box x1={cx - 15} y1={806} x2={cx + 15} y2={827} fill={shade} />
-              <BubbleCol cx={cx} w={30} p={24} y0={839} from={0} to={9} shade={shade} />
+              <Box x1={cx - 15} y1={874} x2={cx + 15} y2={895} fill={shade} />
+              <BubbleCol cx={cx} w={30} p={26} y0={909} from={0} to={9} shade={shade} />
             </React.Fragment>
           );
         })}
 
-        <Box x1={638} y1={725} x2={728} y2={806} />
-        <Label cx={683} cy={765} text={"অতিরিক্ত\nউত্তরপত্রের\nসংখ্যা"} size={14} />
-        <Box x1={668} y1={806} x2={698} y2={827} fill />
+        <Box x1={638} y1={793} x2={728} y2={874} />
+        <Label cx={683} cy={833} text={"অতিরিক্ত\nউত্তরপত্রের\nসংখ্যা"} size={14} />
+        <Box x1={668} y1={874} x2={698} y2={895} fill />
         <BubbleCol
           cx={683}
           w={30}
-          p={24}
-          y0={839}
+          p={26}
+          y0={909}
           from={1}
           to={9}
           shade={(i) => i % 2 === 0}
         />
 
-        <Box x1={758} y1={725} x2={848} y2={806} />
-        <Label cx={803} cy={765} text="প্রাপ্ত মোট নম্বর" size={13} />
-        <Box x1={758} y1={806} x2={848} y2={827} />
-        <BubbleCol cx={773} w={30} p={24} y0={839} from={0} to={1} shade={true} />
-        <Box x1={758} y1={806} x2={788} y2={827} fill />
-        <BubbleCol cx={803} w={30} p={24} y0={839} from={0} to={9} shade={false} />
-        <BubbleCol cx={833} w={30} p={24} y0={839} from={0} to={9} shade={true} />
-        <Box x1={818} y1={806} x2={848} y2={827} fill />
+        <Box x1={758} y1={793} x2={848} y2={874} />
+        <Label cx={803} cy={833} text="প্রাপ্ত মোট নম্বর" size={13} />
+        <Box x1={758} y1={874} x2={848} y2={895} />
+        <BubbleCol cx={773} w={30} p={26} y0={909} from={0} to={1} shade={true} />
+        <Box x1={758} y1={874} x2={788} y2={895} fill />
+        <BubbleCol cx={803} w={30} p={26} y0={909} from={0} to={9} shade={false} />
+        <BubbleCol cx={833} w={30} p={26} y0={909} from={0} to={9} shade={true} />
+        <Box x1={818} y1={874} x2={848} y2={895} fill />
 
-        <Box x1={878} y1={725} x2={983} y2={806} />
+        <Box x1={878} y1={793} x2={983} y2={874} />
         <Label
           cx={930}
-          cy={765}
+          cy={833}
           text={"প্রধান পরীক্ষক কর্তৃক\nযাচাইয়ের পরে প্রাপ্ত\nনম্বর"}
           size={11.5}
         />
-        <BubbleCol cx={898} w={34} p={24} y0={839} from={0} to={1} shade={true} />
-        <Box x1={881} y1={806} x2={915} y2={827} fill />
-        <BubbleCol cx={932} w={34} p={24} y0={839} from={0} to={9} shade={false} />
-        <BubbleCol cx={966} w={34} p={24} y0={839} from={0} to={9} shade={true} />
-        <Box x1={949} y1={806} x2={983} y2={827} fill />
+        <BubbleCol cx={898} w={34} p={26} y0={909} from={0} to={1} shade={true} />
+        <Box x1={881} y1={874} x2={915} y2={895} fill />
+        <BubbleCol cx={932} w={34} p={26} y0={909} from={0} to={9} shade={false} />
+        <BubbleCol cx={966} w={34} p={26} y0={909} from={0} to={9} shade={true} />
+        <Box x1={949} y1={874} x2={983} y2={895} fill />
 
-        <Box x1={1008} y1={725} x2={1180} y2={828} />
-        <Label cx={1088} cy={817} text="পরীক্ষকের স্বাক্ষর" size={13} />
+        <Box x1={1008} y1={793} x2={1180} y2={906} />
+        <Label cx={1088} cy={894} text="পরীক্ষকের স্বাক্ষর" size={13} />
 
         {[
-          { y1: 852, y2: 948, label: "নিরীক্ষকের স্বাক্ষর" },
-          { y1: 973, y2: 1070, label: "প্রধান পরীক্ষকের স্বাক্ষর" },
+          { y1: 932, y2: 1044, label: "নিরীক্ষকের স্বাক্ষর" },
+          { y1: 1070, y2: 1192, label: "প্রধান পরীক্ষকের স্বাক্ষর" },
         ].map((item) => (
           <React.Fragment key={item.y1}>
             <Box x1={1008} y1={item.y1} x2={1180} y2={item.y2} />
@@ -731,25 +731,25 @@ export function OmrSheetTemplate({
           </React.Fragment>
         ))}
 
-        <QrBlock x={185} y={963} sz={100} qrDataUrl={qrDataUrl} />
+        <QrBlock x={185} y={1085} sz={100} qrDataUrl={qrDataUrl} />
 
         {/* ── SCISSORS 2 ────────────────────────────────────────────────── */}
         <div
           style={{
             position: "absolute",
             left: "168px",
-            top: "1089px",
+            top: "1225px",
             width: "1012px",
             borderTop: "1.5px dotted #333333",
           }}
         />
-        <Label cx={158} cy={1088} text="✂" size={22} bold={false} />
+        <Label cx={158} cy={1224} text="✂" size={22} bold={false} />
 
         {/* ── SECTION 3 ─────────────────────────────────────────────────── */}
-        <Label cx={308} cy={1122} text="উত্তরপত্রের অংশ" size={14} bold={false} />
-        <Titles cx={652} y={1122} view={view} />
-        <TimingBox y1={1203} y2={1253} dx={1} my={1240} />
-        <QrBlock x={1040} y={1105} sz={100} qrDataUrl={qrDataUrl} />
+        <Label cx={308} cy={1258} text="উত্তরপত্রের অংশ" size={14} bold={false} />
+        <Titles cx={652} y={1258} view={view} />
+        <TimingBox y1={1339} y2={1389} dx={1} my={1376} />
+        <QrBlock x={1040} y={1241} sz={100} qrDataUrl={qrDataUrl} />
 
         {[
           { x1: 188, x2: 278, title: "বিষয় কোড", n: 3, w: 30, sz: 17, prefill: subDigits },
@@ -766,16 +766,16 @@ export function OmrSheetTemplate({
           },
         ].map((b) => (
           <React.Fragment key={b.title}>
-            <Box x1={b.x1} y1={1267} x2={b.x2} y2={1351} />
-            <Label cx={(b.x1 + b.x2) / 2} cy={1296} text={b.title} size={b.sz} />
+            <Box x1={b.x1} y1={1403} x2={b.x2} y2={1487} />
+            <Label cx={(b.x1 + b.x2) / 2} cy={1432} text={b.title} size={b.sz} />
             {Array.from({ length: b.n }).map((_, i) => {
               const a = b.x1 + i * b.w;
               const val = b.prefill?.[i]?.trim();
               return (
                 <React.Fragment key={i}>
-                  <Box x1={a} y1={1328} x2={a + b.w} y2={1351} />
+                  <Box x1={a} y1={1464} x2={a + b.w} y2={1487} />
                   {val && (
-                    <Label cx={a + b.w / 2} cy={1339.5} text={val} size={14} font={FONT_NUM} />
+                    <Label cx={a + b.w / 2} cy={1475.5} text={val} size={14} font={FONT_NUM} />
                   )}
                 </React.Fragment>
               );
@@ -783,30 +783,30 @@ export function OmrSheetTemplate({
           </React.Fragment>
         ))}
 
-        <Box x1={1008} y1={1267} x2={1180} y2={1351} />
-        <Label cx={1088} cy={1339} text="পরীক্ষকের স্বাক্ষর" size={13} />
-        <Box x1={1008} y1={1365} x2={1180} y2={1445} />
-        <Label cx={1094} cy={1433} text="নিরীক্ষকের স্বাক্ষর" size={13} />
-        <Box x1={1008} y1={1463} x2={1180} y2={1560} />
-        <Label cx={1094} cy={1547} text="প্রধান পরীক্ষকের স্বাক্ষর" size={13} />
+        <Box x1={1008} y1={1403} x2={1180} y2={1487} />
+        <Label cx={1088} cy={1475} text="পরীক্ষকের স্বাক্ষর" size={13} />
+        <Box x1={1008} y1={1503} x2={1180} y2={1623} />
+        <Label cx={1094} cy={1610} text="নিরীক্ষকের স্বাক্ষর" size={13} />
+        <Box x1={1008} y1={1643} x2={1180} y2={1765} />
+        <Label cx={1094} cy={1752} text="প্রধান পরীক্ষকের স্বাক্ষর" size={13} />
 
         {/* Marks table 1..20 */}
-        <Box x1={188} y1={1363} x2={218} y2={1463} />
-        <Label cx={203} cy={1413} text="প্রাপ্ত নম্বর" size={14} vertical />
-        <Box x1={188} y1={1463} x2={218} y2={1560} />
-        <Label cx={203} cy={1512} text="প্রশ্ন নম্বর" size={14} vertical />
+        <Box x1={188} y1={1503} x2={218} y2={1634} />
+        <Label cx={203} cy={1568.5} text="প্রাপ্ত নম্বর" size={14} vertical />
+        <Box x1={188} y1={1634} x2={218} y2={1765} />
+        <Label cx={203} cy={1699.5} text="প্রশ্ন নম্বর" size={14} vertical />
 
         {OMR_BENGALI_QUESTION_NUMS.map((n, i) => {
           const x = 218 + i * 30;
           return (
             <React.Fragment key={n}>
-              <Box x1={x} y1={1363} x2={x + 30} y2={1463} />
-              <Box x1={x} y1={1463} x2={x + 30} y2={1560} />
+              <Box x1={x} y1={1503} x2={x + 30} y2={1634} />
+              <Box x1={x} y1={1634} x2={x + 30} y2={1765} />
               <div
                 style={{
                   position: "absolute",
                   left: `${x + 15}px`,
-                  top: "1512px",
+                  top: "1699.5px",
                   transform: "translate(-50%, -50%) rotate(-90deg)",
                   whiteSpace: "nowrap",
                   textAlign: "center",
@@ -822,14 +822,14 @@ export function OmrSheetTemplate({
           );
         })}
 
-        <Box x1={818} y1={1363} x2={848} y2={1463} />
-        <Box x1={818} y1={1463} x2={848} y2={1560} />
-        <Label cx={833} cy={1512} text="প্রাপ্ত মোট" size={14} vertical />
+        <Box x1={818} y1={1503} x2={848} y2={1634} />
+        <Box x1={818} y1={1634} x2={848} y2={1765} />
+        <Label cx={833} cy={1699.5} text="প্রাপ্ত মোট" size={14} vertical />
 
-        <Box x1={848} y1={1363} x2={983} y2={1560} />
+        <Box x1={848} y1={1503} x2={983} y2={1765} />
         <Label
           cx={915}
-          cy={1460}
+          cy={1634}
           text={"প্রাপ্ত মোট নম্বর মার্কের অংশের\nঘরে ভুলে বৃত্ত ভরাট করতে হবে"}
           size={13}
           vertical
