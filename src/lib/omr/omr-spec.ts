@@ -39,9 +39,9 @@ export const OMR_RED = "#e02020";
 export const OMR_PINK = "#f3a3a3";
 export const OMR_INK = "#000000";
 
-/** Locked self-hosted Bengali font stack for consistent OMR rendering across all devices. */
-export const OMR_FONT_BN = "'OmrHindSiliguri', 'Hind Siliguri', sans-serif";
-export const OMR_FONT_NUM = "'OmrHindSiliguri', Arial, Helvetica, sans-serif";
+/** OMR sheet Bengali font stack (`Tiro Bangla` from Google Fonts, local `Hind Siliguri` offline fallback). */
+export const OMR_FONT_BN = "'Tiro Bangla', 'Hind Siliguri', serif";
+export const OMR_FONT_NUM = "'Tiro Bangla', Arial, Helvetica, sans-serif";
 
 /** Section 1 Roll / Registration / Extra Answer Sheet shared grid coordinates. */
 export const OMR_SEC1_COL_W = 35;

@@ -2,6 +2,8 @@
 /* Bangla for printed documents (admit card preview / html2canvas PDF / print).
    Hind Siliguri and Noto Sans Bengali are the Google fonts the PDFs and print windows load. */
 @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@100..900&display=swap');
+/* OMR sheet font (used exclusively by OMR preview, PDF, and print). */
+@import url('https://fonts.googleapis.com/css2?family=Tiro+Bangla:ital@0;1&display=swap');
 /* Dynamic-value faces for the marksheet: Dancing Script (the fill-in hand),
    Quantico (table text) and Fira Code (marks / IDs). Also requested
    explicitly in the print window (marksheet-pdf.ts) and in the html2canvas
@@ -24,24 +26,6 @@
   font-family: 'Hind Siliguri';
   src: url('/fonts/HindSiliguri-Bold.ttf') format('truetype');
   font-weight: 600 700;
-  font-style: normal;
-  font-display: swap;
-}
-
-/* Dedicated self-hosted face for OMR sheets so every OS/browser renders the
-   exact same bundled Hind Siliguri font without falling back to system fonts. */
-@font-face {
-  font-family: 'OmrHindSiliguri';
-  src: url('/fonts/HindSiliguri-Regular.ttf') format('truetype');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'OmrHindSiliguri';
-  src: url('/fonts/HindSiliguri-Bold.ttf') format('truetype');
-  font-weight: 700;
   font-style: normal;
   font-display: swap;
 }
