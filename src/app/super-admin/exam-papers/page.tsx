@@ -238,7 +238,7 @@ export default function ExamPapersOmrPage() {
         registrationNumber: card.registrationNumber,
         studentName: card.studentName,
         className: card.className,
-        studentMeta: `${card.className}${card.institutionName ? ` · ${instName(card.institutionName)}` : ""}`,
+        studentMeta: card.className,
         fillBubbles,
         qrText: serial,
       };
