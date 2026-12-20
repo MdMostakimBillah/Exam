@@ -605,7 +605,6 @@ export function buildCandidateGridRows(
     ],
     [
       { label: L("Class / Section", "শ্রেণি / সেকশন"), value: classNameFull || "—" },
-      { label: L("Class Roll", "ক্লাস রোল"), value: view.classRoll || "—" },
     ],
     [{ label: L("College Code & Name", "কলেজ কোড ও নাম"), value: collegeText }],
     [{ label: L("Center Code & Name", "কেন্দ্র কোড ও নাম"), value: centerText }],

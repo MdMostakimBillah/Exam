@@ -346,7 +346,6 @@ export function AdmitCardsPage({ mode = "super", institutionId }: AdmitCardsPage
       dob: student?.dateOfBirth || "",
       className: card.className,
       section: student?.section || "—",
-      classRoll: student?.roll || "—",
       examRoll: card.roll,
       registrationNumber: card.registrationNumber,
       centerName: card.examCenter,
@@ -812,6 +811,7 @@ export function AdmitCardsPage({ mode = "super", institutionId }: AdmitCardsPage
         regs: eligible,
         students,
         centers,
+        institutions,
       });
       if (res.created > 0)
         toast("success", bi(`${res.created} টি প্রবেশপত্র তৈরি হয়েছে`, `${res.created} admit card(s) generated`));
