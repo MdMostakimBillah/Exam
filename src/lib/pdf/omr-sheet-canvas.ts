@@ -48,55 +48,33 @@ const FONT_NUM = OMR_FONT_NUM;
 
 const TIRO_BANGLA_STYLESHEET =
   "https://fonts.googleapis.com/css2?family=Tiro+Bangla:ital@0;1&display=swap";
-const OMR_BN_SAMPLE =
-  "বাংলাদেশ মাদ্রাসা এসোসিয়েশন পরীক্ষা নিয়ন্ত্রণ বিভাগ রোল নম্বর রেজিস্ট্রেশন নং ০১২৩৪৫৬৭৮৯ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+const TIRO_BANGLA_TTF_PATH = "/fonts/TiroBangla-Regular.ttf";
 
-function hasTiroBanglaLoaded(fontSet: FontFaceSet): boolean {
-  const loaded = Array.from(fontSet).filter(
-    (f) => f.family.replace(/['"]/g, "") === "Tiro Bangla" && f.status === "loaded"
+function hasOmrTiroLoaded(fontSet: FontFaceSet): boolean {
+  return Array.from(fontSet).some(
+    (f) => f.family.replace(/['"]/g, "") === "OmrTiroBangla" && f.status === "loaded"
   );
-  // Google Fonts splits Tiro Bangla into bengali + latin-ext + latin subsets;
-  // verify at least one Bengali-covering face (or >1 subset) is loaded, plus check().
-  return loaded.length > 0 && fontSet.check('400 22px "Tiro Bangla"', "বাংলাদেশ");
 }
 
 /**
- * Loads Google Font `Tiro Bangla` (used exclusively by OMR sheets), passing a
- * Bengali + Latin sample string to `FontFaceSet.load()` so both the `bengali`
- * and `latin` unicode-range `.woff2` subsets are downloaded before Canvas 2D draws.
+ * Loads the full `Tiro Bangla` TTF (`public/fonts/TiroBangla-Regular.ttf`) into
+ * `OmrTiroBangla` so Canvas PDF, Preview, and Print render the exact same Bengali
+ * font immediately on any device without unicode-range subsetting issues.
  */
 export async function ensureOmrFontsLoaded(targetDoc: Document = document): Promise<void> {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || typeof FontFace === "undefined") return;
   const fontSet = targetDoc.fonts;
   if (!fontSet) return;
 
-  if (hasTiroBanglaLoaded(fontSet)) return;
-
-  // Ensure the Tiro Bangla Google Fonts <link> is attached in head
-  if (targetDoc.head && !targetDoc.head.querySelector(`link[href="${TIRO_BANGLA_STYLESHEET}"]`)) {
-    const link = targetDoc.createElement("link");
-    link.rel = "stylesheet";
-    link.href = TIRO_BANGLA_STYLESHEET;
-    await new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, 6000);
-      link.onload = () => { clearTimeout(timer); resolve(); };
-      link.onerror = () => { clearTimeout(timer); resolve(); };
-      targetDoc.head.appendChild(link);
+  if (!hasOmrTiroLoaded(fontSet)) {
+    const absUrl = new URL(TIRO_BANGLA_TTF_PATH, window.location.origin).href;
+    const face = new FontFace("OmrTiroBangla", `url("${absUrl}")`, {
+      weight: "400",
+      style: "normal",
     });
+    const loaded = await face.load();
+    fontSet.add(loaded);
   }
-
-  await fontSet.ready;
-
-  // Passing OMR_BN_SAMPLE forces the browser to fetch the `bengali` unicode-range
-  // subset (U+0980-09FE), which `fonts.load(font)` without text skips.
-  await Promise.race([
-    Promise.all([
-      fontSet.load('400 22px "Tiro Bangla"', OMR_BN_SAMPLE).catch(() => []),
-      fontSet.load('700 22px "Tiro Bangla"', OMR_BN_SAMPLE).catch(() => []),
-      fontSet.load('italic 400 22px "Tiro Bangla"', OMR_BN_SAMPLE).catch(() => []),
-    ]),
-    new Promise<void>((resolve) => setTimeout(resolve, 6000)),
-  ]);
 
   await fontSet.ready;
 }
@@ -800,15 +778,13 @@ export async function exportOmrSheetsPdf(
 export async function printOmrSheets(win: Window, elements: HTMLElement[]): Promise<void> {
   const body = elements.map((el) => el.outerHTML).join("");
   await Promise.all([ensureOmrFontsLoaded(document), waitForFonts(document)]);
-  const regFontUrl = new URL("/fonts/HindSiliguri-Regular.ttf", window.location.origin).href;
-  const boldFontUrl = new URL("/fonts/HindSiliguri-Bold.ttf", window.location.origin).href;
+  const tiroTtfUrl = new URL(TIRO_BANGLA_TTF_PATH, window.location.origin).href;
   win.document.write(
     '<!DOCTYPE html><html lang="bn"><head><meta charset="utf-8" />' +
       "<title>Exam Paper OMR Front Sheet</title>" +
       `<link rel="stylesheet" href="${TIRO_BANGLA_STYLESHEET}" />` +
       "<style>" +
-      `@font-face{font-family:'Hind Siliguri';src:url('${regFontUrl}') format('truetype');font-weight:400;font-style:normal;font-display:swap}` +
-      `@font-face{font-family:'Hind Siliguri';src:url('${boldFontUrl}') format('truetype');font-weight:700;font-style:normal;font-display:swap}` +
+      `@font-face{font-family:'OmrTiroBangla';src:url('${tiroTtfUrl}') format('truetype');font-weight:400;font-style:normal;font-display:swap}` +
       "@page{size:210mm 297mm;margin:0}" +
       "*,*::before,*::after{-webkit-print-color-adjust:exact;print-color-adjust:exact}" +
       "html,body{margin:0;padding:0;background:#fff}" +

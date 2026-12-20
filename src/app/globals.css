@@ -30,6 +30,16 @@
   font-display: swap;
 }
 
+/* Self-hosted Tiro Bangla for OMR sheets (Preview, PDF, Print) so every
+   device renders the exact same Bengali serif font without network/subset issues. */
+@font-face {
+  font-family: 'OmrTiroBangla';
+  src: url('/fonts/TiroBangla-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 @font-face {
   font-family: 'Kalpurush';
   src: url('/fonts/kalpurush.ttf') format('truetype');
