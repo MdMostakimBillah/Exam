@@ -10,7 +10,7 @@ import { useLang } from "@/contexts/language-context";
 import { cn } from "@/lib/utils/helpers";
 import { useCurrentSession } from "@/lib/storage/sessions";
 import { useStudentsByClass, useStudentPhotos } from "@/lib/storage/students";
-import { useClassRollSummaries, useGenerateExamRolls, getRollPrefix, type ClassRollSummary } from "@/lib/storage/exam-rolls";
+import { useClassRollSummaries, useGenerateExamRolls, getRollPrefix, getNextRollNumber, type ClassRollSummary } from "@/lib/storage/exam-rolls";
 import { useInstitutions, useInstitutionName } from "@/lib/storage/institutions";
 import { useClasses } from "@/lib/storage/classes";
 import { useStudentRegistrationMeta, type StudentRegistrationMeta } from "@/lib/storage/registrations";
@@ -75,6 +75,7 @@ function genderLabel(g: string | undefined, isBn: boolean): string {
   if (up === 'MALE') return isBn ? 'পুরুষ' : 'Male';
   if (up === 'FEMALE') return isBn ? 'মহিলা' : 'Female';
   if (up === 'OTHER') return isBn ? 'অন্যান্য' : 'Other';
+  if (up === 'UNASSIGNED') return isBn ? 'অনির্ধারিত' : 'Not Specified';
   return g;
 }
 
@@ -200,22 +201,18 @@ export default function RollNumbersPage() {
   const targetPending = Math.max(targetTotal - targetRolled, 0);
 
   const rollRange = useMemo(() => {
-    const rolls = students.map(s => s.examRoll).filter((r): r is string => !!r).sort();
+    const rolls = students
+      .map(s => s.examRoll)
+      .filter((r): r is string => !!r)
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
     return rolls.length ? `${rolls[0]} – ${rolls[rolls.length - 1]}` : null;
   }, [students]);
 
   // The next roll number to be assigned across this class prefix
-  // Always continues after the highest existing roll sequence in this session
+  // Always continues after the highest existing roll sequence in this class prefix
   const nextStart = useMemo(() => {
     if (!prefix) return null;
-    let maxSeq = 0;
-    for (const s of students) {
-      if (s.examRoll && s.examRoll.startsWith(prefix)) {
-        const seq = parseInt(s.examRoll.slice(2), 10);
-        if (!Number.isNaN(seq) && seq > maxSeq) maxSeq = seq;
-      }
-    }
-    return `${prefix}${String(maxSeq + 1).padStart(4, "0")}`;
+    return getNextRollNumber(prefix, students.map(s => s.examRoll));
   }, [students, prefix]);
 
   // Sorting: students with examRoll first (numerical order), then pending students (registration order)
@@ -424,7 +421,7 @@ export default function RollNumbersPage() {
             },
             {
               label: isBn ? 'রোল প্রিফিক্স' : 'Roll Prefix',
-              value: prefix ? `${prefix} · ${pending > 0 ? nextStart : '—'}` : '—'
+              value: prefix ? `${prefix} · ${(selectedGender ? targetPending : pending) > 0 && nextStart ? nextStart : '—'}` : '—'
             },
           ].map((s) => (
             <div key={s.label} className={`${card} px-4 py-3 flex items-center gap-3`}>
