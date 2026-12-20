@@ -52,7 +52,7 @@ import {
   ImagePlus,
   Images,
   RefreshCw,
-  Sparkles,
+  Check,
 } from "lucide-react";
 
 const MAX_PHOTO_SOURCE_BYTES = 20 * 1024 * 1024;
@@ -68,6 +68,61 @@ function isImageFile(file: File): boolean {
 function formatPhotoKb(dataUrl: string): string {
   const bytes = getBase64SizeInBytes(dataUrl);
   return `${Math.max(1, Math.round(bytes / 1000))}KB`;
+}
+
+/** Compact inline text input + 1-click Apply button for setting an entire column. */
+function ColumnBulkTextSetter({
+  placeholder,
+  applyTitle,
+  inputClassName,
+  isDark,
+  uppercase,
+  onApply,
+}: {
+  placeholder: string;
+  applyTitle: string;
+  inputClassName: string;
+  isDark: boolean;
+  uppercase?: boolean;
+  onApply: (value: string) => void;
+}) {
+  const [val, setVal] = useState("");
+  const submit = () => {
+    const clean = uppercase ? val.trim().toUpperCase() : val.trim();
+    if (!clean) return;
+    onApply(clean);
+    setVal("");
+  };
+  return (
+    <div className="flex items-center gap-1">
+      <input
+        value={val}
+        onChange={(e) => setVal(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            submit();
+          }
+        }}
+        placeholder={placeholder}
+        className={inputClassName}
+      />
+      <button
+        type="button"
+        disabled={!val.trim()}
+        onClick={submit}
+        title={applyTitle}
+        aria-label={applyTitle}
+        className={`h-7 w-7 shrink-0 rounded inline-flex items-center justify-center transition-colors disabled:opacity-35 disabled:cursor-not-allowed ${
+          isDark
+            ? "bg-brand-accent/20 text-brand-accent hover:bg-brand-accent hover:text-brand-accent-fg"
+            : "bg-brand-accent-soft text-brand-accent hover:bg-brand-accent hover:text-brand-accent-fg"
+        }`}
+      >
+        <Check className="h-3.5 w-3.5" />
+      </button>
+    </div>
+  );
 }
 
 export default function BulkUpdateStudentsPage() {
@@ -92,11 +147,6 @@ export default function BulkUpdateStudentsPage() {
   const [filterInstitutionId, setFilterInstitutionId] = useState("");
   const [filterClassName, setFilterClassName] = useState("");
   const [searchText, setSearchText] = useState("");
-
-  // Quick batch-apply helpers
-  const [batchClass, setBatchClass] = useState("");
-  const [batchGender, setBatchGender] = useState<"" | "MALE" | "FEMALE" | "OTHER">("");
-  const [batchStatus, setBatchStatus] = useState<"" | BulkUpdateStatus>("");
 
   const [rows, setRows] = useState<BulkUpdateDraft[]>([]);
   const [loadingStudents, setLoadingStudents] = useState(false);
@@ -248,25 +298,20 @@ export default function BulkUpdateStudentsPage() {
     toast("info", bi("সব পরিবর্তন পূর্বের অবস্থায় ফেরানো হয়েছে", "Reverted all unsaved changes"));
   };
 
-  const handleApplyBatchChanges = () => {
-    if (rows.length === 0) return;
-    if (!batchClass && !batchGender && !batchStatus) {
-      toast("warning", bi("আগে অন্তত একটি মান নির্বাচন করুন", "Choose a Class, Gender, or Status to apply"));
-      return;
-    }
-    setRows((prev) =>
-      prev.map((r) => ({
-        ...r,
-        className: batchClass || r.className,
-        gender: batchGender || r.gender,
-        status: batchStatus || r.status,
-      }))
-    );
+  /** One-click update of an entire column across all currently filtered/loaded rows. */
+  const applyColumnValue = (
+    columnLabel: string,
+    displayValue: string,
+    updater: (draft: BulkUpdateDraft) => BulkUpdateDraft
+  ) => {
+    if (searchedRows.length === 0) return;
+    const targetKeys = new Set(searchedRows.map((r) => r.draft.rowKey));
+    setRows((prev) => prev.map((r) => (targetKeys.has(r.rowKey) ? updater(r) : r)));
     toast(
       "success",
       bi(
-        `লোডকৃত ${rows.length}টি সারিতে পরিবর্তন প্রয়োগ হয়েছে`,
-        `Applied batch values to ${rows.length} loaded row(s)`
+        `${targetKeys.size}টি সারির "${columnLabel}" → "${displayValue}" করা হয়েছে`,
+        `Set "${columnLabel}" to "${displayValue}" for ${targetKeys.size} row(s)`
       )
     );
   };
@@ -844,72 +889,6 @@ export default function BulkUpdateStudentsPage() {
               {bi("শিক্ষার্থী লোড করুন", "Load Students")}
             </button>
           </div>
-
-          {rows.length > 0 && (
-            <div className={`pt-4 border-t ${isDark ? "border-white/[0.06]" : "border-zinc-100"}`}>
-              <div className="flex flex-wrap items-end gap-3">
-                <div className="w-44">
-                  <label className={`block text-[10px] font-medium mb-1 ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
-                    {bi("সকল সারিতে শ্রেণী বসান", "Batch Set Class")}
-                  </label>
-                  <Select
-                    value={batchClass}
-                    onChange={(e) => setBatchClass(e.target.value)}
-                    options={[
-                      { label: bi("অপরিবর্তিত", "Keep existing"), value: "" },
-                      ...knownClasses.map((cls) => ({ label: cls, value: cls })),
-                    ]}
-                    className={`h-8 text-xs ${inputCls}`}
-                  />
-                </div>
-                <div className="w-36">
-                  <label className={`block text-[10px] font-medium mb-1 ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
-                    {bi("সকল সারিতে লিঙ্গ", "Batch Set Gender")}
-                  </label>
-                  <Select
-                    value={batchGender}
-                    onChange={(e) => setBatchGender(e.target.value as "" | "MALE" | "FEMALE" | "OTHER")}
-                    options={[
-                      { label: bi("অপরিবর্তিত", "Keep existing"), value: "" },
-                      { label: bi("পুরুষ", "MALE"), value: "MALE" },
-                      { label: bi("মহিলা", "FEMALE"), value: "FEMALE" },
-                      { label: bi("অন্যান্য", "OTHER"), value: "OTHER" },
-                    ]}
-                    className={`h-8 text-xs ${inputCls}`}
-                  />
-                </div>
-                <div className="w-40">
-                  <label className={`block text-[10px] font-medium mb-1 ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
-                    {bi("সকল সারিতে স্ট্যাটাস", "Batch Set Status")}
-                  </label>
-                  <Select
-                    value={batchStatus}
-                    onChange={(e) => setBatchStatus(e.target.value as "" | BulkUpdateStatus)}
-                    options={[
-                      { label: bi("অপরিবর্তিত", "Keep existing"), value: "" },
-                      { label: "ACTIVE", value: "ACTIVE" },
-                      { label: "INACTIVE", value: "INACTIVE" },
-                      { label: "PENDING", value: "PENDING" },
-                      { label: "SUSPENDED", value: "SUSPENDED" },
-                    ]}
-                    className={`h-8 text-xs ${inputCls}`}
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={handleApplyBatchChanges}
-                  className={`inline-flex items-center gap-1.5 h-8 px-3 rounded text-xs font-medium border ${
-                    isDark
-                      ? "border-white/[0.1] bg-white/[0.04] text-zinc-200 hover:bg-white/[0.08]"
-                      : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50"
-                  }`}
-                >
-                  <Sparkles className="h-3.5 w-3.5 text-brand-accent" />
-                  {bi("লোডকৃত সারিতে প্রয়োগ করুন", "Apply to Loaded Rows")}
-                </button>
-              </div>
-            </div>
-          )}
         </div>
 
         {/* Completion Banner */}
@@ -1110,6 +1089,238 @@ export default function BulkUpdateStudentsPage() {
                       <th className="px-2 py-2.5 min-w-[205px]">{bi("প্রতিষ্ঠান *", "Institution *")}</th>
                       <th className="px-2 py-2.5 min-w-[115px]">{bi("স্ট্যাটাস", "Status")}</th>
                       <th className="px-2 py-2.5 w-10"></th>
+                    </tr>
+                    {/* One-click whole-column setter row */}
+                    <tr
+                      className={`border-b ${
+                        isDark
+                          ? "border-white/[0.08] bg-white/[0.03]"
+                          : "border-zinc-200 bg-zinc-100/70"
+                      }`}
+                    >
+                      <td className="px-3 py-1.5" />
+                      <td colSpan={3} className="px-2 py-1.5">
+                        <span className="text-[10px] font-semibold text-brand-accent whitespace-nowrap">
+                          {bi(
+                            `এক ক্লিকে কলাম বদলান (${searchedRows.length} সারি):`,
+                            `Set whole column (${searchedRows.length} rows):`
+                          )}
+                        </span>
+                      </td>
+                      <td className="px-1.5 py-1.5">
+                        <ColumnBulkTextSetter
+                          placeholder={bi("সব নাম...", "All names...")}
+                          applyTitle={bi("সব সারির নাম বদলান", "Set Student Name for all matching rows")}
+                          inputClassName={`h-7 ${cellInputCls}`}
+                          isDark={isDark}
+                          uppercase
+                          onApply={(v) =>
+                            applyColumnValue(bi("শিক্ষার্থীর নাম", "Student Name"), v, (d) => ({
+                              ...d,
+                              studentName: v,
+                            }))
+                          }
+                        />
+                      </td>
+                      <td className="px-1.5 py-1.5">
+                        <ColumnBulkTextSetter
+                          placeholder={bi("সব বাংলা নাম...", "All Bangla...")}
+                          applyTitle={bi("সব সারির বাংলা নাম বদলান", "Set Bangla Name for all matching rows")}
+                          inputClassName={`h-7 ${cellInputCls}`}
+                          isDark={isDark}
+                          onApply={(v) =>
+                            applyColumnValue(bi("বাংলা নাম", "Bangla Name"), v, (d) => ({
+                              ...d,
+                              studentNameBn: v,
+                            }))
+                          }
+                        />
+                      </td>
+                      <td className="px-1.5 py-1.5">
+                        <select
+                          value=""
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (!val) return;
+                            applyColumnValue(bi("শ্রেণী", "Class"), val, (d) => ({
+                              ...d,
+                              className: val,
+                            }));
+                          }}
+                          className={`h-7 ${cellSelectCls}`}
+                        >
+                          <option value="">{bi("সব শ্রেণী...", "Set all class...")}</option>
+                          {knownClasses.map((cls) => (
+                            <option key={cls} value={cls}>
+                              {cls}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="px-1.5 py-1.5">
+                        <ColumnBulkTextSetter
+                          placeholder={bi("সব সেকশন", "Section")}
+                          applyTitle={bi("সব সারির সেকশন বদলান", "Set Section for all matching rows")}
+                          inputClassName={`h-7 ${cellInputCls}`}
+                          isDark={isDark}
+                          onApply={(v) =>
+                            applyColumnValue(bi("সেকশন", "Section"), v, (d) => ({
+                              ...d,
+                              section: v,
+                            }))
+                          }
+                        />
+                      </td>
+                      <td className="px-1.5 py-1.5">
+                        <ColumnBulkTextSetter
+                          placeholder={bi("রোল", "Roll")}
+                          applyTitle={bi("সব সারির রোল বদলান", "Set Roll for all matching rows")}
+                          inputClassName={`h-7 ${cellInputCls}`}
+                          isDark={isDark}
+                          onApply={(v) =>
+                            applyColumnValue(bi("রোল", "Roll"), v, (d) => ({
+                              ...d,
+                              roll: v,
+                            }))
+                          }
+                        />
+                      </td>
+                      <td className="px-1.5 py-1.5">
+                        <select
+                          value=""
+                          onChange={(e) => {
+                            const val = e.target.value as BulkUpdateDraft["gender"] | "";
+                            if (!val) return;
+                            applyColumnValue(bi("লিঙ্গ", "Gender"), val, (d) => ({
+                              ...d,
+                              gender: val,
+                            }));
+                          }}
+                          className={`h-7 ${cellSelectCls}`}
+                        >
+                          <option value="">{bi("সব লিঙ্গ...", "Set gender...")}</option>
+                          <option value="MALE">{bi("পুরুষ", "MALE")}</option>
+                          <option value="FEMALE">{bi("মহিলা", "FEMALE")}</option>
+                          <option value="OTHER">{bi("অন্যান্য", "OTHER")}</option>
+                        </select>
+                      </td>
+                      <td className="px-1.5 py-1.5">
+                        <ColumnBulkTextSetter
+                          placeholder="YYYY-MM-DD"
+                          applyTitle={bi("সব সারির জন্ম তারিখ বদলান", "Set DOB for all matching rows")}
+                          inputClassName={`h-7 ${cellInputCls}`}
+                          isDark={isDark}
+                          onApply={(v) =>
+                            applyColumnValue(bi("জন্ম তারিখ", "DOB"), v, (d) => ({
+                              ...d,
+                              dateOfBirth: v,
+                            }))
+                          }
+                        />
+                      </td>
+                      <td className="px-1.5 py-1.5">
+                        <ColumnBulkTextSetter
+                          placeholder={bi("সব পিতা...", "All father...")}
+                          applyTitle={bi("সব সারির পিতার নাম বদলান", "Set Father Name for all matching rows")}
+                          inputClassName={`h-7 ${cellInputCls}`}
+                          isDark={isDark}
+                          uppercase
+                          onApply={(v) =>
+                            applyColumnValue(bi("পিতার নাম", "Father Name"), v, (d) => ({
+                              ...d,
+                              fatherName: v,
+                            }))
+                          }
+                        />
+                      </td>
+                      <td className="px-1.5 py-1.5">
+                        <ColumnBulkTextSetter
+                          placeholder={bi("সব মাতা...", "All mother...")}
+                          applyTitle={bi("সব সারির মাতার নাম বদলান", "Set Mother Name for all matching rows")}
+                          inputClassName={`h-7 ${cellInputCls}`}
+                          isDark={isDark}
+                          uppercase
+                          onApply={(v) =>
+                            applyColumnValue(bi("মাতার নাম", "Mother Name"), v, (d) => ({
+                              ...d,
+                              motherName: v,
+                            }))
+                          }
+                        />
+                      </td>
+                      <td className="px-1.5 py-1.5">
+                        <ColumnBulkTextSetter
+                          placeholder={bi("সব ফোন...", "All phone...")}
+                          applyTitle={bi("সব সারির ফোন বদলান", "Set Phone for all matching rows")}
+                          inputClassName={`h-7 ${cellInputCls}`}
+                          isDark={isDark}
+                          onApply={(v) =>
+                            applyColumnValue(bi("ফোন", "Phone"), v, (d) => ({
+                              ...d,
+                              phone: v,
+                            }))
+                          }
+                        />
+                      </td>
+                      <td className="px-1.5 py-1.5">
+                        <ColumnBulkTextSetter
+                          placeholder={bi("সব ঠিকানা...", "All address...")}
+                          applyTitle={bi("সব সারির ঠিকানা বদলান", "Set Address for all matching rows")}
+                          inputClassName={`h-7 ${cellInputCls}`}
+                          isDark={isDark}
+                          onApply={(v) =>
+                            applyColumnValue(bi("ঠিকানা", "Address"), v, (d) => ({
+                              ...d,
+                              address: v,
+                            }))
+                          }
+                        />
+                      </td>
+                      <td className="px-1.5 py-1.5">
+                        <select
+                          value=""
+                          onChange={(e) => {
+                            const id = e.target.value;
+                            if (!id) return;
+                            const found = institutions.find((inst) => inst.id === id);
+                            const label = found ? instName(found.name, found.id) : id;
+                            applyColumnValue(bi("প্রতিষ্ঠান", "Institution"), label, (d) => ({
+                              ...d,
+                              institutionId: id,
+                              institutionHint: "",
+                            }));
+                          }}
+                          className={`h-7 ${cellSelectCls}`}
+                        >
+                          <option value="">{bi("এক ক্লিকে প্রতিষ্ঠান...", "Set all institution...")}</option>
+                          {sortedInstitutions.map((inst) => (
+                            <option key={inst.id} value={inst.id}>
+                              {instName(inst.name, inst.id)}{inst.code ? ` (${inst.code})` : ""}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="px-1.5 py-1.5">
+                        <select
+                          value=""
+                          onChange={(e) => {
+                            const val = e.target.value as BulkUpdateStatus | "";
+                            if (!val) return;
+                            applyColumnValue(bi("স্ট্যাটাস", "Status"), val, (d) => ({
+                              ...d,
+                              status: val,
+                            }));
+                          }}
+                          className={`h-7 ${cellSelectCls}`}
+                        >
+                          <option value="">{bi("সব স্ট্যাটাস...", "Set status...")}</option>
+                          <option value="ACTIVE">ACTIVE</option>
+                          <option value="INACTIVE">INACTIVE</option>
+                          <option value="PENDING">PENDING</option>
+                          <option value="SUSPENDED">SUSPENDED</option>
+                        </select>
+                      </td>
+                      <td className="px-2 py-1.5" />
                     </tr>
                   </thead>
                   <tbody className={`divide-y ${isDark ? "divide-white/[0.05]" : "divide-zinc-100"}`}>
