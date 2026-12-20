@@ -16,7 +16,7 @@ import { useInstitutions, useInstitutionName } from "@/lib/storage/institutions"
 import { useCurrentSession } from "@/lib/storage/sessions";
 import { useStudentRegistrationMeta, normalizeRegistrationStatus, type StudentRegistrationMeta } from "@/lib/storage/registrations";
 import { useToast } from "@/components/ui/toast";
-import { Users, UserPlus, Search, Download, GraduationCap, UserCheck, FileDown, Edit, Trash2 } from "lucide-react";
+import { Users, UserPlus, UserCog, Search, Download, GraduationCap, UserCheck, FileDown, Edit, Trash2 } from "lucide-react";
 import { TableActionMenu, TableActionItem } from "@/components/ui/table-action-menu";
 import { downloadExcel, type ExcelColumn } from "@/lib/utils/export-excel";
 import { capitalizeWords } from "@/lib/utils/helpers";
@@ -291,13 +291,26 @@ export default function StudentsPage() {
               {isBn ? 'সমস্ত নিবন্ধিত শিক্ষার্থী দেখুন এবং পরিচালনা করুন' : 'View and manage all registered students'}
             </p>
           </div>
-          <Link
-            href="/super-admin/bulk-registration"
-            className="inline-flex items-center justify-center gap-2 h-9 px-4 rounded-md text-xs font-semibold bg-brand-accent text-brand-accent-fg hover:opacity-90 transition-opacity shrink-0"
-          >
-            <UserPlus className="h-4 w-4" />
-            {isBn ? 'বাল্ক নিবন্ধন' : 'Bulk Register Students'}
-          </Link>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Link
+              href="/super-admin/bulk-update"
+              className={`inline-flex items-center justify-center gap-2 h-9 px-4 rounded-md text-xs font-medium border transition-colors ${
+                isDark
+                  ? "border-white/[0.1] bg-white/[0.04] text-zinc-200 hover:bg-white/[0.08]"
+                  : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50"
+              }`}
+            >
+              <UserCog className="h-4 w-4" />
+              {isBn ? 'বাল্ক আপডেট' : 'Bulk Update Students'}
+            </Link>
+            <Link
+              href="/super-admin/bulk-registration"
+              className="inline-flex items-center justify-center gap-2 h-9 px-4 rounded-md text-xs font-semibold bg-brand-accent text-brand-accent-fg hover:opacity-90 transition-opacity"
+            >
+              <UserPlus className="h-4 w-4" />
+              {isBn ? 'বাল্ক নিবন্ধন' : 'Bulk Register Students'}
+            </Link>
+          </div>
         </div>
         {/* Metric Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
