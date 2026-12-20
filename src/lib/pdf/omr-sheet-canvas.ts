@@ -4,12 +4,26 @@ import {
   OMR_A4_H_MM,
   OMR_A4_W_MM,
   OMR_BENGALI_QUESTION_NUMS,
+  OMR_FONT_BN,
+  OMR_FONT_NUM,
   OMR_INK,
   OMR_OFFSET_X,
   OMR_OFFSET_Y,
   OMR_PINK,
   OMR_PX_PER_MM,
   OMR_RED,
+  OMR_SEC1_BUBBLE_STEP,
+  OMR_SEC1_BUBBLE_Y0,
+  OMR_SEC1_COL_W,
+  OMR_SEC1_EXTRA_HEADER_Y2,
+  OMR_SEC1_EXTRA_X1,
+  OMR_SEC1_EXTRA_X2,
+  OMR_SEC1_HEADER_Y1,
+  OMR_SEC1_HEADER_Y2,
+  OMR_SEC1_REG_X1,
+  OMR_SEC1_ROLL_X1,
+  OMR_SEC1_WRITE_Y1,
+  OMR_SEC1_WRITE_Y2,
   OMR_SECTION1_INFO_BOXES,
   OMR_SECTION1_INFO_Y1,
   OMR_SECTION1_INFO_Y2,
@@ -29,8 +43,57 @@ const A4_W_PX = OMR_A4_W_MM * OMR_PX_PER_MM;
 const A4_H_PX = OMR_A4_H_MM * OMR_PX_PER_MM;
 const SCALE = 1.65; // ~1310 × 1852 px — sharp red/black OMR circles, fast multi-page PDF
 
-const FONT_BN = "'Noto Serif Bengali', 'Hind Siliguri', 'Noto Sans Bengali', 'Kalpurush', serif";
-const FONT_NUM = "Arial, Helvetica, sans-serif";
+const FONT_BN = OMR_FONT_BN;
+const FONT_NUM = OMR_FONT_NUM;
+
+const OMR_FONT_FILES = [
+  { weight: "400", url: "/fonts/HindSiliguri-Regular.ttf" },
+  { weight: "700", url: "/fonts/HindSiliguri-Bold.ttf" },
+] as const;
+
+let omrFontsPromise: Promise<void> | null = null;
+
+/**
+ * Explicitly loads the self-hosted Hind Siliguri TTF faces into `OmrHindSiliguri`
+ * so Canvas PDF, Preview, and Print render identically across all devices.
+ */
+export async function ensureOmrFontsLoaded(targetDoc: Document = document): Promise<void> {
+  if (typeof window === "undefined" || typeof FontFace === "undefined") return;
+  const loadIntoDoc = async (doc: Document) => {
+    const fontSet = doc.fonts;
+    if (!fontSet) return;
+    await Promise.all(
+      OMR_FONT_FILES.map(async ({ weight, url }) => {
+        const absUrl = new URL(url, window.location.origin).href;
+        const alreadyLoaded = Array.from(fontSet).some(
+          (f) =>
+            f.family.replace(/['"]/g, "") === "OmrHindSiliguri" &&
+            f.weight === weight &&
+            f.status === "loaded"
+        );
+        if (alreadyLoaded) return;
+        const face = new FontFace("OmrHindSiliguri", `url("${absUrl}")`, {
+          weight,
+          style: "normal",
+        });
+        const loaded = await face.load();
+        fontSet.add(loaded);
+      })
+    );
+    await fontSet.ready;
+  };
+
+  if (targetDoc === document) {
+    if (!omrFontsPromise) {
+      omrFontsPromise = loadIntoDoc(document).catch(() => {
+        omrFontsPromise = null;
+      });
+    }
+    await omrFontsPromise;
+  } else {
+    await loadIntoDoc(targetDoc);
+  }
+}
 
 function bx(
   ctx: CanvasRenderingContext2D,
@@ -446,75 +509,69 @@ export function renderOmrSheetOnCanvas(
   drawTitles(ctx, 683, 131, view);
   drawInfoBoxesRow(ctx, view, OMR_SECTION1_INFO_BOXES, OMR_SECTION1_INFO_Y1, OMR_SECTION1_INFO_Y2);
 
-  // Subject code (3 digits)
-  const subDigits = fitCodeDigits(view.subjectCode, 3);
-  bx(ctx, 188, 278, 278, 300);
-  tx(ctx, 233, 289, "বিষয় কোড", 15);
-  for (let c = 0; c < 3; c++) {
-    const cx = 203 + 30 * c;
-    const shade = c % 2 === 0;
-    const d = subDigits[c]?.trim() || "";
-    bx(ctx, cx - 15, 300, cx + 15, 322, { fill: shade ? OMR_PINK : undefined });
-    if (d) tx(ctx, cx, 311, d, 14, { font: FONT_NUM });
-    drawBubbleCol(
-      ctx,
-      cx,
-      30,
-      24,
-      buildDigitRows(335, 24, 0, 9, shade, view.fillBubbles ? d : undefined)
-    );
-  }
+  // Roll Number (6 digits) & Registration No (10 digits) — no Subject Code
+  const drawSec1CodeBlock = (x1: number, title: string, digits: string[]) => {
+    const x2 = x1 + digits.length * OMR_SEC1_COL_W;
+    const headerCy = (OMR_SEC1_HEADER_Y1 + OMR_SEC1_HEADER_Y2) / 2;
+    const writeCy = (OMR_SEC1_WRITE_Y1 + OMR_SEC1_WRITE_Y2) / 2;
+    bx(ctx, x1, OMR_SEC1_HEADER_Y1, x2, OMR_SEC1_HEADER_Y2);
+    tx(ctx, (x1 + x2) / 2, headerCy, title, 18);
 
-  // Roll Number (6 digits)
-  const rollDigits = fitCodeDigits(view.roll, 6);
-  bx(ctx, 298, 277, 478, 300);
-  tx(ctx, 388, 288, "রোল নম্বর", 18);
-  for (let c = 0; c < 6; c++) {
-    const cx = 313 + 30 * c;
-    const shade = c % 2 === 0;
-    const d = rollDigits[c]?.trim() || "";
-    bx(ctx, cx - 15, 300, cx + 15, 322, { fill: shade ? OMR_PINK : undefined });
-    if (d) tx(ctx, cx, 311, d, 14, { font: FONT_NUM });
-    drawBubbleCol(
-      ctx,
-      cx,
-      30,
-      24,
-      buildDigitRows(335, 24, 0, 9, shade, view.fillBubbles ? d : undefined)
-    );
-  }
+    digits.forEach((rawDigit, c) => {
+      const cx = x1 + OMR_SEC1_COL_W / 2 + OMR_SEC1_COL_W * c;
+      const shade = c % 2 === 0;
+      const d = rawDigit?.trim() || "";
+      bx(
+        ctx,
+        cx - OMR_SEC1_COL_W / 2,
+        OMR_SEC1_WRITE_Y1,
+        cx + OMR_SEC1_COL_W / 2,
+        OMR_SEC1_WRITE_Y2,
+        { fill: shade ? OMR_PINK : undefined }
+      );
+      if (d) tx(ctx, cx, writeCy, d, 18, { font: FONT_NUM });
+      drawBubbleCol(
+        ctx,
+        cx,
+        OMR_SEC1_COL_W,
+        OMR_SEC1_BUBBLE_STEP,
+        buildDigitRows(
+          OMR_SEC1_BUBBLE_Y0,
+          OMR_SEC1_BUBBLE_STEP,
+          0,
+          9,
+          shade,
+          view.fillBubbles ? d : undefined
+        )
+      );
+    });
+  };
 
-  // Registration No (10 digits)
-  const regDigits = fitCodeDigits(view.registrationNumber, 10);
-  bx(ctx, 508, 277, 808, 300);
-  tx(ctx, 658, 288, "রেজিস্ট্রেশন নং", 18);
-  for (let c = 0; c < 10; c++) {
-    const cx = 523 + 30 * c;
-    const shade = c % 2 === 0;
-    const d = regDigits[c]?.trim() || "";
-    bx(ctx, cx - 15, 300, cx + 15, 322, { fill: shade ? OMR_PINK : undefined });
-    if (d) tx(ctx, cx, 311, d, 14, { font: FONT_NUM });
-    drawBubbleCol(
-      ctx,
-      cx,
-      30,
-      24,
-      buildDigitRows(335, 24, 0, 9, shade, view.fillBubbles ? d : undefined)
-    );
-  }
+  drawSec1CodeBlock(OMR_SEC1_ROLL_X1, "রোল নম্বর", fitCodeDigits(view.roll, 6));
+  drawSec1CodeBlock(
+    OMR_SEC1_REG_X1,
+    "রেজিস্ট্রেশন নং",
+    fitCodeDigits(view.registrationNumber, 10)
+  );
 
   // Extra answer sheet count (1-9)
-  bx(ctx, 845, 278, 945, 344);
-  tx(ctx, 895, 298, "অতিরিক্ত\nউত্তরপত্রের সংখ্যা", 12);
-  bx(ctx, 845, 322, 945, 344);
+  bx(ctx, OMR_SEC1_EXTRA_X1, OMR_SEC1_HEADER_Y1, OMR_SEC1_EXTRA_X2, OMR_SEC1_EXTRA_HEADER_Y2);
+  tx(
+    ctx,
+    (OMR_SEC1_EXTRA_X1 + OMR_SEC1_EXTRA_X2) / 2,
+    (OMR_SEC1_HEADER_Y1 + OMR_SEC1_EXTRA_HEADER_Y2) / 2,
+    "অতিরিক্ত\nউত্তরপত্রের সংখ্যা",
+    12
+  );
+  bx(ctx, OMR_SEC1_EXTRA_X1, OMR_SEC1_EXTRA_HEADER_Y2, OMR_SEC1_EXTRA_X2, OMR_SEC1_WRITE_Y2);
   drawBubbleCol(
     ctx,
-    860,
-    30,
-    24,
+    OMR_SEC1_EXTRA_X1 + OMR_SEC1_COL_W / 2,
+    OMR_SEC1_COL_W,
+    OMR_SEC1_BUBBLE_STEP,
     Array.from({ length: 9 }, (_, i) => ({
       digit: i + 1,
-      y: 359 + i * 24,
+      y: OMR_SEC1_BUBBLE_Y0 + i * OMR_SEC1_BUBBLE_STEP,
       shade: i % 2 === 1,
     }))
   );
@@ -538,16 +595,6 @@ export function renderOmrSheetOnCanvas(
   drawSerialBoxes(ctx, serialDigits, 650, 673);
   drawTitles(ctx, 683, 665, view);
   drawInfoBoxesRow(ctx, view, OMR_SECTION2_INFO_BOXES, OMR_SECTION2_INFO_Y1, OMR_SECTION2_INFO_Y2);
-
-  bx(ctx, 188, 793, 278, 874);
-  tx(ctx, 233, 831, "বিষয় কোড", 19);
-  drawBubbleCol(
-    ctx,
-    233,
-    30,
-    26,
-    [1, 2, 3, 4].map((d, i) => ({ digit: d, y: 911 + i * 26, shade: true }))
-  );
 
   bx(ctx, 308, 793, 488, 874);
   tx(ctx, 398, 831, "পরীক্ষক কোড", 19);
@@ -642,11 +689,10 @@ export function renderOmrSheetOnCanvas(
       if (val) tx(ctx, a + cellW / 2, 1475.5, val, 14, { font: FONT_NUM });
     }
   };
-  drawSec3HeaderBox(188, 278, "বিষয় কোড", 3, 30, 17, false, subDigits);
-  drawSec3HeaderBox(308, 488, "পরীক্ষক কোড", 6, 30);
-  drawSec3HeaderBox(518, 638, "নিরীক্ষকের\nকোড", 4, 30, 17);
-  drawSec3HeaderBox(668, 788, "প্রধান পরীক্ষকের\nকোড", 4, 30, 14);
-  drawSec3HeaderBox(818, 983, "উত্তরপত্রের ক্রমিক নম্বর\n(পরীক্ষক কর্তৃক প্রদত্ত)", 3, 0, 13, true);
+  drawSec3HeaderBox(188, 368, "পরীক্ষক কোড", 6, 30);
+  drawSec3HeaderBox(408, 528, "নিরীক্ষকের\nকোড", 4, 30, 17);
+  drawSec3HeaderBox(568, 688, "প্রধান পরীক্ষকের\nকোড", 4, 30, 14);
+  drawSec3HeaderBox(728, 983, "উত্তরপত্রের ক্রমিক নম্বর\n(পরীক্ষক কর্তৃক প্রদত্ত)", 3, 0, 13, true);
 
   bx(ctx, 1008, 1403, 1180, 1487);
   tx(ctx, 1088, 1475, "পরীক্ষকের স্বাক্ষর", 13);
@@ -698,7 +744,7 @@ export async function exportOmrSheetsPdf(
     import("jspdf"),
     import("qrcode"),
   ]);
-  await waitForFonts(document);
+  await Promise.all([ensureOmrFontsLoaded(document), waitForFonts(document)]);
 
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(A4_W_PX * SCALE);
@@ -747,15 +793,17 @@ export async function exportOmrSheetsPdf(
 /** Write cloned <OmrSheetTemplate> pages into a pre-opened print window and print (A4 portrait, no margin). */
 export async function printOmrSheets(win: Window, elements: HTMLElement[]): Promise<void> {
   const body = elements.map((el) => el.outerHTML).join("");
-  await waitForFonts(document);
+  await Promise.all([ensureOmrFontsLoaded(document), waitForFonts(document)]);
+  const regFontUrl = new URL("/fonts/HindSiliguri-Regular.ttf", window.location.origin).href;
+  const boldFontUrl = new URL("/fonts/HindSiliguri-Bold.ttf", window.location.origin).href;
   win.document.write(
     '<!DOCTYPE html><html lang="bn"><head><meta charset="utf-8" />' +
       "<title>Exam Paper OMR Front Sheet</title>" +
-      '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+Bengali:wght@400;700&family=Hind+Siliguri:wght@400;600;700&family=Noto+Sans+Bengali:wght@400;700&display=swap" />' +
       "<style>" +
-      "@font-face{font-family:'Hind Siliguri';src:url('/fonts/HindSiliguri-Regular.ttf') format('truetype');font-weight:400;font-display:swap}" +
-      "@font-face{font-family:'Hind Siliguri';src:url('/fonts/HindSiliguri-Bold.ttf') format('truetype');font-weight:700;font-display:swap}" +
-      "@font-face{font-family:Kalpurush;src:url('/fonts/kalpurush.ttf') format('truetype');font-weight:400 700;font-display:swap}" +
+      `@font-face{font-family:'OmrHindSiliguri';src:url('${regFontUrl}') format('truetype');font-weight:400;font-style:normal;font-display:swap}` +
+      `@font-face{font-family:'OmrHindSiliguri';src:url('${boldFontUrl}') format('truetype');font-weight:700;font-style:normal;font-display:swap}` +
+      `@font-face{font-family:'Hind Siliguri';src:url('${regFontUrl}') format('truetype');font-weight:400;font-style:normal;font-display:swap}` +
+      `@font-face{font-family:'Hind Siliguri';src:url('${boldFontUrl}') format('truetype');font-weight:700;font-style:normal;font-display:swap}` +
       "@page{size:210mm 297mm;margin:0}" +
       "*,*::before,*::after{-webkit-print-color-adjust:exact;print-color-adjust:exact}" +
       "html,body{margin:0;padding:0;background:#fff}" +
@@ -767,7 +815,7 @@ export async function printOmrSheets(win: Window, elements: HTMLElement[]): Prom
   );
   win.document.close();
   await waitForImages([win.document.body]);
-  await waitForFonts(win.document);
+  await Promise.all([ensureOmrFontsLoaded(win.document), waitForFonts(win.document)]);
   win.focus();
   win.print();
 }

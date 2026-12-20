@@ -39,6 +39,24 @@ export const OMR_RED = "#e02020";
 export const OMR_PINK = "#f3a3a3";
 export const OMR_INK = "#000000";
 
+/** Locked self-hosted Bengali font stack for consistent OMR rendering across all devices. */
+export const OMR_FONT_BN = "'OmrHindSiliguri', 'Hind Siliguri', sans-serif";
+export const OMR_FONT_NUM = "'OmrHindSiliguri', Arial, Helvetica, sans-serif";
+
+/** Section 1 Roll / Registration / Extra Answer Sheet shared grid coordinates. */
+export const OMR_SEC1_COL_W = 35;
+export const OMR_SEC1_HEADER_Y1 = 277;
+export const OMR_SEC1_HEADER_Y2 = 303;
+export const OMR_SEC1_WRITE_Y1 = 303;
+export const OMR_SEC1_WRITE_Y2 = 351; // 48px tall student digit-writing row
+export const OMR_SEC1_BUBBLE_Y0 = 363;
+export const OMR_SEC1_BUBBLE_STEP = 24;
+export const OMR_SEC1_ROLL_X1 = 188;
+export const OMR_SEC1_REG_X1 = 438;
+export const OMR_SEC1_EXTRA_X1 = 835;
+export const OMR_SEC1_EXTRA_X2 = 935;
+export const OMR_SEC1_EXTRA_HEADER_Y2 = 317;
+
 export interface OmrSheetView {
   key: string;
   /** Editable 3 header lines shown at top of all 3 sections */

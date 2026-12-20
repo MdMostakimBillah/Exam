@@ -28,6 +28,24 @@
   font-display: swap;
 }
 
+/* Dedicated self-hosted face for OMR sheets so every OS/browser renders the
+   exact same bundled Hind Siliguri font without falling back to system fonts. */
+@font-face {
+  font-family: 'OmrHindSiliguri';
+  src: url('/fonts/HindSiliguri-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'OmrHindSiliguri';
+  src: url('/fonts/HindSiliguri-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 @font-face {
   font-family: 'Kalpurush';
   src: url('/fonts/kalpurush.ttf') format('truetype');

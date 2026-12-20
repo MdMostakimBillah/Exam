@@ -5,6 +5,8 @@ import {
   OMR_A4_H_MM,
   OMR_A4_W_MM,
   OMR_BENGALI_QUESTION_NUMS,
+  OMR_FONT_BN,
+  OMR_FONT_NUM,
   OMR_INK,
   OMR_OFFSET_X,
   OMR_OFFSET_Y,
@@ -12,6 +14,18 @@ import {
   OMR_RED,
   OMR_REF_H,
   OMR_REF_W,
+  OMR_SEC1_BUBBLE_STEP,
+  OMR_SEC1_BUBBLE_Y0,
+  OMR_SEC1_COL_W,
+  OMR_SEC1_EXTRA_HEADER_Y2,
+  OMR_SEC1_EXTRA_X1,
+  OMR_SEC1_EXTRA_X2,
+  OMR_SEC1_HEADER_Y1,
+  OMR_SEC1_HEADER_Y2,
+  OMR_SEC1_REG_X1,
+  OMR_SEC1_ROLL_X1,
+  OMR_SEC1_WRITE_Y1,
+  OMR_SEC1_WRITE_Y2,
   OMR_SECTION1_INFO_BOXES,
   OMR_SECTION1_INFO_Y1,
   OMR_SECTION1_INFO_Y2,
@@ -26,9 +40,8 @@ import {
   type OmrSheetView,
 } from "@/lib/omr/omr-spec";
 
-const FONT_BN =
-  "'Noto Serif Bengali', 'Hind Siliguri', 'Noto Sans Bengali', 'Kalpurush', serif";
-const FONT_NUM = "Arial, Helvetica, sans-serif";
+const FONT_BN = OMR_FONT_BN;
+const FONT_NUM = OMR_FONT_NUM;
 
 function Box({
   x1,
@@ -409,9 +422,14 @@ export function OmrSheetTemplate({
   qrDataUrl?: string;
 }) {
   const serialDigits = formatSerialDigits(view.serialNumber);
-  const subDigits = fitCodeDigits(view.subjectCode, 3);
   const rollDigits = fitCodeDigits(view.roll, 6);
   const regDigits = fitCodeDigits(view.registrationNumber, 10);
+  const sec1HeaderCy = (OMR_SEC1_HEADER_Y1 + OMR_SEC1_HEADER_Y2) / 2;
+  const sec1WriteCy = (OMR_SEC1_WRITE_Y1 + OMR_SEC1_WRITE_Y2) / 2;
+  const sec1CodeGroups = [
+    { x1: OMR_SEC1_ROLL_X1, title: "রোল নম্বর", digits: rollDigits },
+    { x1: OMR_SEC1_REG_X1, title: "রেজিস্ট্রেশন নং", digits: regDigits },
+  ];
 
   return (
     <div
@@ -471,90 +489,75 @@ export function OmrSheetTemplate({
           y2={OMR_SECTION1_INFO_Y2}
         />
 
-        {/* Subject code */}
-        <Box x1={188} y1={278} x2={278} y2={300} />
-        <Label cx={233} cy={289} text="বিষয় কোড" size={15} />
-        {[0, 1, 2].map((c) => {
-          const cx = 203 + 30 * c;
-          const shade = c % 2 === 0;
-          const d = subDigits[c]?.trim() || "";
+        {/* Roll number & Registration no (Subject Code removed; taller student writing boxes) */}
+        {sec1CodeGroups.map((grp) => {
+          const x2 = grp.x1 + grp.digits.length * OMR_SEC1_COL_W;
           return (
-            <React.Fragment key={c}>
-              <Box x1={cx - 15} y1={300} x2={cx + 15} y2={322} fill={shade} />
-              {d && <Label cx={cx} cy={311} text={d} size={14} font={FONT_NUM} />}
-              <BubbleCol
-                cx={cx}
-                w={30}
-                p={24}
-                y0={335}
-                from={0}
-                to={9}
-                shade={shade}
-                markedDigit={view.fillBubbles ? d : undefined}
+            <React.Fragment key={grp.title}>
+              <Box
+                x1={grp.x1}
+                y1={OMR_SEC1_HEADER_Y1}
+                x2={x2}
+                y2={OMR_SEC1_HEADER_Y2}
               />
-            </React.Fragment>
-          );
-        })}
-
-        {/* Roll number */}
-        <Box x1={298} y1={277} x2={478} y2={300} />
-        <Label cx={388} cy={288} text="রোল নম্বর" size={18} />
-        {[0, 1, 2, 3, 4, 5].map((c) => {
-          const cx = 313 + 30 * c;
-          const shade = c % 2 === 0;
-          const d = rollDigits[c]?.trim() || "";
-          return (
-            <React.Fragment key={c}>
-              <Box x1={cx - 15} y1={300} x2={cx + 15} y2={322} fill={shade} />
-              {d && <Label cx={cx} cy={311} text={d} size={14} font={FONT_NUM} />}
-              <BubbleCol
-                cx={cx}
-                w={30}
-                p={24}
-                y0={335}
-                from={0}
-                to={9}
-                shade={shade}
-                markedDigit={view.fillBubbles ? d : undefined}
-              />
-            </React.Fragment>
-          );
-        })}
-
-        {/* Registration no */}
-        <Box x1={508} y1={277} x2={808} y2={300} />
-        <Label cx={658} cy={288} text="রেজিস্ট্রেশন নং" size={18} />
-        {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((c) => {
-          const cx = 523 + 30 * c;
-          const shade = c % 2 === 0;
-          const d = regDigits[c]?.trim() || "";
-          return (
-            <React.Fragment key={c}>
-              <Box x1={cx - 15} y1={300} x2={cx + 15} y2={322} fill={shade} />
-              {d && <Label cx={cx} cy={311} text={d} size={14} font={FONT_NUM} />}
-              <BubbleCol
-                cx={cx}
-                w={30}
-                p={24}
-                y0={335}
-                from={0}
-                to={9}
-                shade={shade}
-                markedDigit={view.fillBubbles ? d : undefined}
-              />
+              <Label cx={(grp.x1 + x2) / 2} cy={sec1HeaderCy} text={grp.title} size={18} />
+              {grp.digits.map((rawDigit, c) => {
+                const cx = grp.x1 + OMR_SEC1_COL_W / 2 + OMR_SEC1_COL_W * c;
+                const shade = c % 2 === 0;
+                const d = rawDigit?.trim() || "";
+                return (
+                  <React.Fragment key={c}>
+                    <Box
+                      x1={cx - OMR_SEC1_COL_W / 2}
+                      y1={OMR_SEC1_WRITE_Y1}
+                      x2={cx + OMR_SEC1_COL_W / 2}
+                      y2={OMR_SEC1_WRITE_Y2}
+                      fill={shade}
+                    />
+                    {d && (
+                      <Label cx={cx} cy={sec1WriteCy} text={d} size={18} font={FONT_NUM} />
+                    )}
+                    <BubbleCol
+                      cx={cx}
+                      w={OMR_SEC1_COL_W}
+                      p={OMR_SEC1_BUBBLE_STEP}
+                      y0={OMR_SEC1_BUBBLE_Y0}
+                      from={0}
+                      to={9}
+                      shade={shade}
+                      markedDigit={view.fillBubbles ? d : undefined}
+                    />
+                  </React.Fragment>
+                );
+              })}
             </React.Fragment>
           );
         })}
 
         {/* Extra answer sheets */}
-        <Box x1={845} y1={278} x2={945} y2={344} />
-        <Label cx={895} cy={298} text={"অতিরিক্ত\nউত্তরপত্রের সংখ্যা"} size={12} />
-        <Box x1={845} y1={322} x2={945} y2={344} />
+        <Box
+          x1={OMR_SEC1_EXTRA_X1}
+          y1={OMR_SEC1_HEADER_Y1}
+          x2={OMR_SEC1_EXTRA_X2}
+          y2={OMR_SEC1_EXTRA_HEADER_Y2}
+        />
+        <Label
+          cx={(OMR_SEC1_EXTRA_X1 + OMR_SEC1_EXTRA_X2) / 2}
+          cy={(OMR_SEC1_HEADER_Y1 + OMR_SEC1_EXTRA_HEADER_Y2) / 2}
+          text={"অতিরিক্ত\nউত্তরপত্রের সংখ্যা"}
+          size={12}
+        />
+        <Box
+          x1={OMR_SEC1_EXTRA_X1}
+          y1={OMR_SEC1_EXTRA_HEADER_Y2}
+          x2={OMR_SEC1_EXTRA_X2}
+          y2={OMR_SEC1_WRITE_Y2}
+        />
         <BubbleCol
-          cx={860}
-          w={30}
-          p={24}
-          y0={359}
+          cx={OMR_SEC1_EXTRA_X1 + OMR_SEC1_COL_W / 2}
+          w={OMR_SEC1_COL_W}
+          p={OMR_SEC1_BUBBLE_STEP}
+          y0={OMR_SEC1_BUBBLE_Y0}
           from={1}
           to={9}
           shade={(i) => i % 2 === 1}
@@ -636,10 +639,6 @@ export function OmrSheetTemplate({
           y1={OMR_SECTION2_INFO_Y1}
           y2={OMR_SECTION2_INFO_Y2}
         />
-
-        <Box x1={188} y1={793} x2={278} y2={874} />
-        <Label cx={233} cy={831} text="বিষয় কোড" size={19} />
-        <BubbleCol cx={233} w={30} p={26} y0={911} from={1} to={4} shade={true} />
 
         <Box x1={308} y1={793} x2={488} y2={874} />
         <Label cx={398} cy={831} text="পরীক্ষক কোড" size={19} />
@@ -752,16 +751,15 @@ export function OmrSheetTemplate({
         <QrBlock x={1040} y={1241} sz={100} qrDataUrl={qrDataUrl} />
 
         {[
-          { x1: 188, x2: 278, title: "বিষয় কোড", n: 3, w: 30, sz: 17, prefill: subDigits },
-          { x1: 308, x2: 488, title: "পরীক্ষক কোড", n: 6, w: 30, sz: 19 },
-          { x1: 518, x2: 638, title: "নিরীক্ষকের\nকোড", n: 4, w: 30, sz: 17 },
-          { x1: 668, x2: 788, title: "প্রধান পরীক্ষকের\nকোড", n: 4, w: 30, sz: 14 },
+          { x1: 188, x2: 368, title: "পরীক্ষক কোড", n: 6, w: 30, sz: 19 },
+          { x1: 408, x2: 528, title: "নিরীক্ষকের\nকোড", n: 4, w: 30, sz: 17 },
+          { x1: 568, x2: 688, title: "প্রধান পরীক্ষকের\nকোড", n: 4, w: 30, sz: 14 },
           {
-            x1: 818,
+            x1: 728,
             x2: 983,
             title: "উত্তরপত্রের ক্রমিক নম্বর\n(পরীক্ষক কর্তৃক প্রদত্ত)",
             n: 3,
-            w: 55,
+            w: 85,
             sz: 13,
           },
         ].map((b) => (
@@ -770,15 +768,7 @@ export function OmrSheetTemplate({
             <Label cx={(b.x1 + b.x2) / 2} cy={1432} text={b.title} size={b.sz} />
             {Array.from({ length: b.n }).map((_, i) => {
               const a = b.x1 + i * b.w;
-              const val = b.prefill?.[i]?.trim();
-              return (
-                <React.Fragment key={i}>
-                  <Box x1={a} y1={1464} x2={a + b.w} y2={1487} />
-                  {val && (
-                    <Label cx={a + b.w / 2} cy={1475.5} text={val} size={14} font={FONT_NUM} />
-                  )}
-                </React.Fragment>
-              );
+              return <Box key={i} x1={a} y1={1464} x2={a + b.w} y2={1487} />;
             })}
           </React.Fragment>
         ))}

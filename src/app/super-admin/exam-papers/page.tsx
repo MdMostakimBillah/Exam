@@ -20,7 +20,7 @@ import { useCurrentSession } from "@/lib/storage/sessions";
 import { useBranding, BRANDING_DEFAULTS, type BrandingSettings } from "@/lib/storage/branding";
 import { useInstitutionName } from "@/lib/storage/institutions";
 import { openPrintWindow } from "@/lib/pdf/admit-card-pdf";
-import { exportOmrSheetsPdf, printOmrSheets } from "@/lib/pdf/omr-sheet-canvas";
+import { ensureOmrFontsLoaded, exportOmrSheetsPdf, printOmrSheets } from "@/lib/pdf/omr-sheet-canvas";
 import { OmrSheetTemplate } from "@/components/omr/omr-sheet-template";
 import { generateComplexUniqueSerials, type OmrSheetView } from "@/lib/omr/omr-spec";
 import type { AdmitCard } from "@/lib/types";
@@ -67,7 +67,10 @@ export default function ExamPapersOmrPage() {
   const bi = (bn: string, en: string) => (isBn ? bn : en);
 
   const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    setMounted(true);
+    void ensureOmrFontsLoaded();
+  }, []);
 
   const { data: currentSession } = useCurrentSession();
   const sessionId = currentSession?.id;
@@ -112,9 +115,8 @@ export default function ExamPapersOmrPage() {
           (s) => (s.classId || "") === selectedClassId || (!s.classId && exam.classes[0] === selectedClassId)
         )
       : exam.subjects;
-    return filtered.map((s, idx) => ({
+    return filtered.map((s) => ({
       id: s.id,
-      code: String(101 + idx),
       name: s.name,
     }));
   }, [exam, selectedClassId]);
@@ -231,7 +233,6 @@ export default function ExamPapersOmrPage() {
         title2: title2 || defaultTitle2,
         title3: title3 || defaultTitle3,
         serialNumber: serial,
-        subjectCode: selectedSubject?.code || "",
         subjectName: selectedSubject?.name || "",
         roll: card.roll,
         registrationNumber: card.registrationNumber,
@@ -254,9 +255,8 @@ export default function ExamPapersOmrPage() {
       title3: title3 || defaultTitle3,
       serialNumber: serial,
       className: className || "",
-      subjectCode: selectedSubject?.code || "",
       subjectName: selectedSubject?.name || "",
-      fillBubbles: Boolean(selectedSubject?.code && fillBubbles),
+      fillBubbles: false,
       qrText: serial,
     }));
   };
@@ -622,7 +622,7 @@ export default function ExamPapersOmrPage() {
               </div>
 
               <div>
-                <label className={labelCls}>{bi("বিষয় কোড (ঐচ্ছিক)", "Subject Code (optional)")}</label>
+                <label className={labelCls}>{bi("বিষয় (ঐচ্ছিক)", "Subject (optional)")}</label>
                 <Select
                   value={subjectId}
                   onChange={(e) => setSubjectId(e.target.value)}
@@ -630,7 +630,7 @@ export default function ExamPapersOmrPage() {
                   placeholder={bi("ফাঁকা রাখুন / নির্বাচন করুন", "Leave blank / pick subject")}
                   options={subjectOptions.map((s) => ({
                     value: s.id,
-                    label: `${s.code} — ${s.name}`,
+                    label: s.name,
                   }))}
                   className={inputCls}
                 />
