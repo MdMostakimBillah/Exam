@@ -95,6 +95,8 @@ export interface Institution {
   allowMarksheetDownload?: boolean;
   /** Super admin: students see the Certificates section. */
   allowCertificateDownload?: boolean;
+  /** Assigned exam center for this institution (migration 0047). */
+  examCenterId?: string | null;
   totalStudents: number;
   totalApplications: number;
   createdAt: string;

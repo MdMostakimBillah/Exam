@@ -1,7 +1,8 @@
-import { AdmitCard, Registration, Student, ExamCenter } from '../types';
+import { AdmitCard, Registration, Student, ExamCenter, Institution } from '../types';
 import { createClient } from '@/lib/supabase/client';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { fetchCurrentSession } from './sessions';
+import { formatExamCenterLabel } from './exam-centers';
 
 const SUPABASE_TABLE = 'admit_cards';
 
@@ -163,6 +164,8 @@ export interface GenerateAdmitCardsInput {
   students: Student[];
   /** Session exam centers */
   centers: ExamCenter[];
+  /** Institutions (carrying examCenterId assignments) */
+  institutions?: Institution[];
 }
 
 export interface GenerateAdmitCardsResult {
@@ -193,8 +196,13 @@ export async function generateAdmitCards(input: GenerateAdmitCardsInput): Promis
   const supabase = createClient();
   const existing = await fetchExistingRegistrationIds(input.sessionId);
   const studentById = new Map(input.students.map(s => [s.id, s]));
+  const centerIdByInst = new Map<string, string>();
+  for (const inst of input.institutions || []) {
+    if (inst.examCenterId) centerIdByInst.set(inst.id, inst.examCenterId);
+  }
   // Oldest first so "(001)" codes and fallback picks stay stable.
   const sortedCenters = [...input.centers].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const centerById = new Map(sortedCenters.map(c => [c.id, c]));
   const allocDelta = new Map<string, number>();
   const rows: Record<string, unknown>[] = [];
   let existingCount = 0;
@@ -206,7 +214,10 @@ export async function generateAdmitCards(input: GenerateAdmitCardsInput): Promis
     const student = studentById.get(reg.studentId);
     if (!student?.examRoll) { noRoll++; continue; }
 
-    let center = sortedCenters.find(c => c.institutionId && c.institutionId === reg.institutionId);
+    const assignedCenterId = centerIdByInst.get(reg.institutionId);
+    let center =
+      (assignedCenterId ? centerById.get(assignedCenterId) : undefined) ||
+      sortedCenters.find(c => c.institutionId && c.institutionId === reg.institutionId);
     if (!center) {
       center = sortedCenters.find(c =>
         (c.capacity || 0) <= 0 || (c.allocated || 0) + (allocDelta.get(c.id) || 0) < c.capacity
@@ -217,9 +228,7 @@ export async function generateAdmitCards(input: GenerateAdmitCardsInput): Promis
       }
     }
 
-    const centerText = center
-      ? (center.address ? `${center.name} – ${center.address}` : center.name)
-      : 'TBD';
+    const centerText = center ? formatExamCenterLabel(center) : 'TBD';
     if (center) allocDelta.set(center.id, (allocDelta.get(center.id) || 0) + 1);
 
     rows.push({

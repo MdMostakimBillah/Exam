@@ -7,9 +7,10 @@ import { PdfExportModal, type PdfColumn } from "@/components/ui/pdf-export-modal
 import { Input } from "@/components/ui/input";
 import { Modal, ModalFooter } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
-import { useExamCenters, useCreateExamCenter, useUpdateExamCenter } from "@/lib/storage/exam-centers";
+import { useExamCenters, useCreateExamCenter, useUpdateExamCenter, useDeleteExamCenter } from "@/lib/storage/exam-centers";
+import { useInstitutions, useInstitutionName } from "@/lib/storage/institutions";
 import { useCurrentSession } from "@/lib/storage/sessions";
-import { School, Plus, Pencil, FileDown } from "lucide-react";
+import { School, Plus, Pencil, Trash2, FileDown } from "lucide-react";
 import { useTheme } from "@/contexts/theme-context";
 import { useLang } from "@/contexts/language-context";
 
@@ -28,17 +29,32 @@ export default function ExamCentersPage() {
   useEffect(() => { setMounted(true); }, []);
 
   const { data: currentSession } = useCurrentSession();
-  const { data: centers = [] } = useExamCenters();
+  const { data: centers = [] } = useExamCenters(currentSession?.id);
+  const { data: institutions = [] } = useInstitutions();
+  const instName = useInstitutionName();
   const createExamCenterMutation = useCreateExamCenter();
   const updateExamCenterMutation = useUpdateExamCenter();
+  const deleteExamCenterMutation = useDeleteExamCenter();
   const totalCapacity = useMemo(() => centers.reduce((s, c) => s + c.capacity, 0), [centers]);
   const totalAllocated = useMemo(() => centers.reduce((s, c) => s + c.allocated, 0), [centers]);
+
+  const institutionsByCenter = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const inst of institutions) {
+      if (!inst.examCenterId) continue;
+      const list = map.get(inst.examCenterId) || [];
+      list.push(instName(inst.name, inst.id));
+      map.set(inst.examCenterId, list);
+    }
+    return map;
+  }, [institutions, instName]);
 
   const selection = useTableSelection(centers);
 
   const pdfColumns = useMemo<PdfColumn[]>(() => [
     { header: isBn ? 'কেন্দ্রের নাম' : 'Center Name', key: 'name' },
     { header: isBn ? 'ঠিকানা' : 'Address', key: 'address' },
+    { header: isBn ? 'প্রতিষ্ঠান' : 'Institutions', key: 'institutions' },
     { header: isBn ? 'ধারণক্ষমতা' : 'Capacity', key: 'capacity' },
     { header: isBn ? 'বরাদ্দ' : 'Allocated', key: 'allocated' },
     { header: isBn ? 'অবশিষ্ট' : 'Available', key: 'available' },
@@ -49,25 +65,52 @@ export default function ExamCentersPage() {
     .map((c) => ({
       name: c.name,
       address: c.address,
+      institutions: (institutionsByCenter.get(c.id) || []).length,
       capacity: c.capacity,
       allocated: c.allocated,
-      available: c.capacity - c.allocated,
-    })), [centers, selection]);
+      available: Math.max(0, c.capacity - c.allocated),
+    })), [centers, selection, institutionsByCenter]);
 
   if (!mounted) return <ExamCentersSkeleton isDark={isDark} />;
 
   const handleSave = async () => {
-    if (!form.name || !form.capacity) return;
-    const data = { 
-      sessionId: currentSession?.id || '',
-      name: form.name, 
-      address: form.address, 
-      capacity: parseInt(form.capacity), 
-      allocated: 0 
-    };
-    if (editId) { await updateExamCenterMutation.mutateAsync({ id: editId, data }); toast('success', isBn ? 'কেন্দ্র আপডেট হয়েছে' : 'Center updated'); }
-    else { await createExamCenterMutation.mutateAsync(data); toast('success', isBn ? 'কেন্দ্র তৈরি হয়েছে' : 'Center created'); }
+    if (!form.name.trim()) {
+      toast('error', isBn ? 'কেন্দ্রের নাম লিখুন' : 'Center name is required');
+      return;
+    }
+    const capacity = Math.max(0, parseInt(form.capacity || '0', 10) || 0);
+    if (editId) {
+      await updateExamCenterMutation.mutateAsync({
+        id: editId,
+        data: {
+          name: form.name.trim(),
+          address: form.address.trim(),
+          capacity,
+        },
+      });
+      toast('success', isBn ? 'কেন্দ্র আপডেট হয়েছে' : 'Center updated');
+    } else {
+      if (!currentSession?.id) {
+        toast('error', isBn ? 'সক্রিয় সেশন পাওয়া যায়নি' : 'No active academic session found');
+        return;
+      }
+      await createExamCenterMutation.mutateAsync({
+        sessionId: currentSession.id,
+        name: form.name.trim(),
+        address: form.address.trim(),
+        capacity,
+        allocated: 0,
+      });
+      toast('success', isBn ? 'কেন্দ্র তৈরি হয়েছে' : 'Center created');
+    }
     setModalOpen(false); setEditId(null); setForm({ name: '', address: '', capacity: '' });
+  };
+
+  const handleDelete = async (id: string, name: string) => {
+    if (!confirm(isBn ? `"${name}" পরীক্ষা কেন্দ্রটি মুছে ফেলতে চান?` : `Delete exam center "${name}"?`)) return;
+    const ok = await deleteExamCenterMutation.mutateAsync(id);
+    if (ok) toast('success', isBn ? 'কেন্দ্র মুছে ফেলা হয়েছে' : 'Center deleted');
+    else toast('error', isBn ? 'মুছে ফেলা যায়নি' : 'Could not delete center');
   };
 
   const card = isDark
@@ -138,42 +181,66 @@ export default function ExamCentersPage() {
                 </TableHead>
                 <TableHead className={`text-[10px] font-medium uppercase tracking-wider ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'কেন্দ্রের নাম' : 'Center Name'}</TableHead>
                 <TableHead className={`text-[10px] font-medium uppercase tracking-wider ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'ঠিকানা' : 'Address'}</TableHead>
+                <TableHead className={`text-[10px] font-medium uppercase tracking-wider ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'প্রতিষ্ঠান' : 'Institutions'}</TableHead>
                 <TableHead className={`text-[10px] font-medium uppercase tracking-wider ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'ধারণক্ষমতা' : 'Capacity'}</TableHead>
                 <TableHead className={`text-[10px] font-medium uppercase tracking-wider ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'বরাদ্দ' : 'Allocated'}</TableHead>
                 <TableHead className={`text-[10px] font-medium uppercase tracking-wider ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'অবশিষ্ট' : 'Available'}</TableHead>
                 <TableHead className={`text-[10px] font-medium uppercase tracking-wider ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'ব্যবহার' : 'Occupancy'}</TableHead>
-                <TableHead className={`w-[40px]`} />
+                <TableHead className={`w-[72px]`} />
               </TableRow>
             </TableHeader>
             <TableBody>
-              {centers.map(c => (
+              {centers.map(c => {
+                const assignedInsts = institutionsByCenter.get(c.id) || [];
+                const pct = c.capacity > 0 ? Math.min(100, Math.round((c.allocated / c.capacity) * 100)) : 0;
+                return (
                 <TableRow key={c.id} className={`${isDark ? 'border-white/[0.04] hover:bg-white/[0.02]' : 'border-zinc-100 hover:bg-zinc-50/50'} ${selection.isSelected(c.id) ? ('bg-brand-accent-soft') : ''}`}>
                   <TableCell className="w-10">
                     <TableCheckbox checked={selection.isSelected(c.id)} onChange={() => selection.toggle(c.id)} />
                   </TableCell>
                   <TableCell className={`text-sm font-medium ${isDark ? 'text-zinc-100' : 'text-zinc-800'}`}>{c.name}</TableCell>
                   <TableCell className={`text-[11px] ${isDark ? 'text-zinc-400' : 'text-zinc-600'}`}>{c.address}</TableCell>
+                  <TableCell className={`text-[11px] ${isDark ? 'text-zinc-300' : 'text-zinc-600'}`} title={assignedInsts.join(', ')}>
+                    {assignedInsts.length > 0 ? (
+                      <span className={`inline-flex items-center rounded px-2 py-0.5 text-[10px] font-medium ${isDark ? 'bg-white/[0.08] text-zinc-200' : 'bg-zinc-100 text-zinc-700'}`}>
+                        {assignedInsts.length} {isBn ? 'টি প্রতিষ্ঠান' : assignedInsts.length === 1 ? 'institution' : 'institutions'}
+                      </span>
+                    ) : (
+                      <span className={isDark ? 'text-zinc-600' : 'text-zinc-400'}>—</span>
+                    )}
+                  </TableCell>
                   <TableCell className={`text-[11px] ${isDark ? 'text-zinc-300' : 'text-zinc-600'}`}>{c.capacity}</TableCell>
                   <TableCell className={`text-[11px] ${isDark ? 'text-zinc-300' : 'text-zinc-600'}`}>{c.allocated}</TableCell>
-                  <TableCell className={`text-[11px] ${isDark ? 'text-zinc-300' : 'text-zinc-600'}`}>{c.capacity - c.allocated}</TableCell>
+                  <TableCell className={`text-[11px] ${isDark ? 'text-zinc-300' : 'text-zinc-600'}`}>{Math.max(0, c.capacity - c.allocated)}</TableCell>
                   <TableCell>
                     <div className="w-20">
                       <div className={`h-1.5 rounded-full ${isDark ? 'bg-white/[0.06]' : 'bg-zinc-200'} overflow-hidden`}>
-                        <div className={`h-full rounded-full ${isDark ? 'bg-white/30' : 'bg-zinc-600'}`} style={{ width: `${(c.allocated / c.capacity) * 100}%` }} />
+                        <div className={`h-full rounded-full ${isDark ? 'bg-white/30' : 'bg-zinc-600'}`} style={{ width: `${pct}%` }} />
                       </div>
-                      <span className={`text-[10px] ${isDark ? 'text-zinc-500' : 'text-zinc-600'}`}>{Math.round((c.allocated / c.capacity) * 100)}%</span>
+                      <span className={`text-[10px] ${isDark ? 'text-zinc-500' : 'text-zinc-600'}`}>{pct}%</span>
                     </div>
                   </TableCell>
                   <TableCell>
-                    <button
-                      onClick={() => { setEditId(c.id); setForm({ name: c.name, address: c.address, capacity: String(c.capacity) }); setModalOpen(true); }}
-                      className={`h-7 w-7 rounded-md flex items-center justify-center transition-colors ${isDark ? 'hover:bg-white/[0.08] text-zinc-400' : 'hover:bg-zinc-100 text-zinc-500'}`}
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => { setEditId(c.id); setForm({ name: c.name, address: c.address, capacity: String(c.capacity) }); setModalOpen(true); }}
+                        className={`h-7 w-7 rounded-md flex items-center justify-center transition-colors ${isDark ? 'hover:bg-white/[0.08] text-zinc-400' : 'hover:bg-zinc-100 text-zinc-500'}`}
+                        title={isBn ? 'সম্পাদনা' : 'Edit'}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        onClick={() => handleDelete(c.id, c.name)}
+                        className={`h-7 w-7 rounded-md flex items-center justify-center transition-colors ${isDark ? 'hover:bg-red-500/15 text-zinc-400 hover:text-red-400' : 'hover:bg-red-50 text-zinc-500 hover:text-red-600'}`}
+                        title={isBn ? 'মুছুন' : 'Delete'}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </TableCell>
                 </TableRow>
-              ))}
+                );
+              })}
             </TableBody>
           </Table>
         </div>

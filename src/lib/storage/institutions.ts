@@ -5,26 +5,28 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useLang } from '@/contexts/language-context';
 import { deleteInstitutionServer, type DeleteInstitutionResult } from '@/lib/auth/institution-actions';
 import { normalizeRollDigits, normalizeRollRangePair, normalizeRollRanges } from '@/lib/marks/roll-range';
+import { formatExamCenterLabel } from './exam-centers';
 
 const SUPABASE_TABLE = 'institutions';
 
-const INSTITUTION_COLUMNS = 'id,name,name_en,code,slug,email,phone,address,city,district,contact_person,contact_person_phone,admin_user_id,status,logo_url,principal_signature_url,allow_admit_card_download,allow_mark_entry,mark_entry_roll_from,mark_entry_roll_to,mark_entry_roll_ranges,allow_marksheet_download,allow_certificate_download,total_students,total_applications,created_at,updated_at';
+const INSTITUTION_COLUMNS = 'id,name,name_en,code,slug,email,phone,address,city,district,contact_person,contact_person_phone,admin_user_id,status,logo_url,principal_signature_url,allow_admit_card_download,allow_mark_entry,mark_entry_roll_from,mark_entry_roll_to,mark_entry_roll_ranges,allow_marksheet_download,allow_certificate_download,exam_center_id,total_students,total_applications,created_at,updated_at';
 
 /**
- * While any of the columns added by migrations 0022, 0033, 0038 and 0043 is
+ * While any of the columns added by migrations 0022, 0033, 0038, 0043 and 0047 is
  * pending, PostgREST rejects this list in the WHOLE select/RETURNING.
  * `selectResilient` below strips only the column(s) the error names and
  * retries, so columns that already exist keep reading and saving.
  */
 
 const isPreMigrationError = (error: unknown): boolean =>
-  /(principal_signature_url|allow_admit_card_download|allow_mark_entry|mark_entry_roll_from|mark_entry_roll_to|mark_entry_roll_ranges|allow_marksheet_download|allow_certificate_download)/.test(
+  /(principal_signature_url|allow_admit_card_download|allow_mark_entry|mark_entry_roll_from|mark_entry_roll_to|mark_entry_roll_ranges|allow_marksheet_download|allow_certificate_download|exam_center_id)/.test(
     String((error as { message?: string })?.message ?? '')
   );
 
 /** Which not-yet-applied column the failed statement complained about. */
 const missingLegacyColumn = (error: unknown): string | null => {
   const msg = String((error as { message?: string })?.message ?? '');
+  if (/exam_center_id/.test(msg)) return 'exam_center_id';
   if (/allow_mark_entry/.test(msg)) return 'allow_mark_entry';
   if (/mark_entry_roll_ranges/.test(msg)) return 'mark_entry_roll_ranges';
   if (/mark_entry_roll_from/.test(msg)) return 'mark_entry_roll_from';
@@ -50,7 +52,7 @@ async function selectResilient<T>(
 ): Promise<PgResult<T>> {
   let select = initial;
   let result = await build(select);
-  for (let i = 0; i < 7 && result.error && isPreMigrationError(result.error); i++) {
+  for (let i = 0; i < 8 && result.error && isPreMigrationError(result.error); i++) {
     const missing = missingLegacyColumn(result.error);
     if (!missing || !select.includes(`,${missing}`)) break;
     select = select.replace(`,${missing}`, '');
@@ -92,6 +94,7 @@ function mapInstitution(data: any): Institution {
           : []),
     allowMarksheetDownload: data.allow_marksheet_download ?? false,
     allowCertificateDownload: data.allow_certificate_download ?? false,
+    examCenterId: data.exam_center_id ?? null,
     totalStudents: data.total_students,
     totalApplications: data.total_applications,
     createdAt: data.created_at,
@@ -237,6 +240,7 @@ export async function updateInstitution(id: string, data: Partial<Institution>):
   }
   if (data.allowMarksheetDownload !== undefined) u.allow_marksheet_download = data.allowMarksheetDownload;
   if (data.allowCertificateDownload !== undefined) u.allow_certificate_download = data.allowCertificateDownload;
+  if (data.examCenterId !== undefined) u.exam_center_id = data.examCenterId || null;
   const payloadKey: Record<string, keyof Institution> = {
     principal_signature_url: 'principalSignature',
     allow_admit_card_download: 'allowAdmitCardDownload',
@@ -246,6 +250,7 @@ export async function updateInstitution(id: string, data: Partial<Institution>):
     mark_entry_roll_ranges: 'markEntryRollRanges',
     allow_marksheet_download: 'allowMarksheetDownload',
     allowCertificateDownload: 'allowCertificateDownload',
+    exam_center_id: 'examCenterId',
   };
   const migrationFile: Record<string, string> = {
     allow_admit_card_download: '0033_admit_card_download_permission.sql',
@@ -255,11 +260,12 @@ export async function updateInstitution(id: string, data: Partial<Institution>):
     mark_entry_roll_ranges: '0043_mark_entry_permission_and_roll_range.sql',
     allow_marksheet_download: '0038_student_download_permissions.sql',
     allow_certificate_download: '0038_student_download_permissions.sql',
+    exam_center_id: '0047_institution_exam_center.sql',
   };
   let selectCols = INSTITUTION_COLUMNS;
   let blockedMigrationCol: string | null = null;
   let { data: result, error } = await supabase.from(SUPABASE_TABLE).update(u).eq('id', id).select(selectCols).single();
-  for (let i = 0; i < 7 && error && isPreMigrationError(error); i++) {
+  for (let i = 0; i < 8 && error && isPreMigrationError(error); i++) {
     const missingColumn = missingLegacyColumn(error);
     if (!missingColumn) break;
     const dropKey = payloadKey[missingColumn];
@@ -289,6 +295,28 @@ export async function updateInstitution(id: string, data: Partial<Institution>):
   }
   if (data.name !== undefined && data.name.trim()) {
     await syncInstitutionNameCopies(id, data.name.trim());
+  }
+  if (data.examCenterId) {
+    // Sync already-generated admit cards for this institution in the center's session
+    try {
+      const { data: centerRow } = await supabase
+        .from('exam_centers')
+        .select('session_id,name,address')
+        .eq('id', data.examCenterId)
+        .maybeSingle();
+      if (centerRow?.session_id) {
+        await supabase
+          .from('admit_cards')
+          .update({
+            exam_center: formatExamCenterLabel(centerRow),
+            updated_at: new Date().toISOString(),
+          })
+          .eq('session_id', centerRow.session_id)
+          .eq('institution_id', id);
+      }
+    } catch (syncErr) {
+      console.warn('[institutions] could not sync admit_cards.exam_center:', syncErr);
+    }
   }
   const mapped = mapInstitution(result);
   if (mapped.slug) INSTITUTION_SLUG_CACHE.set(mapped.slug, mapped);
@@ -365,6 +393,8 @@ export function useUpdateInstitution() {
       qc.invalidateQueries({ queryKey: ['results'] });
       qc.invalidateQueries({ queryKey: ['certificates'] });
       qc.invalidateQueries({ queryKey: ['students'] });
+      qc.invalidateQueries({ queryKey: ['admit_cards'] });
+      qc.invalidateQueries({ queryKey: ['exam_centers'] });
     },
   });
 }

@@ -5,7 +5,10 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useInstitutionById, useUpdateInstitution } from "@/lib/storage/institutions";
+import { useExamCenters, formatExamCenterLabel } from "@/lib/storage/exam-centers";
+import { useCurrentSession } from "@/lib/storage/sessions";
 import { Switch } from "@/components/ui/switch";
+import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
 import { useStudentsByInstitution } from "@/lib/storage/students";
 import { useRegistrationsByInstitution } from "@/lib/storage/registrations";
@@ -13,7 +16,8 @@ import { usePaymentsByInstitution } from "@/lib/storage/payments";
 import { useResultsByInstitution } from "@/lib/storage/results";
 import { useCertificatesByInstitution } from "@/lib/storage/certificates";
 import { Student, Registration } from "@/lib/types";
-import { Building2, Users, CreditCard, Award, ArrowLeft, Mail, Phone, MapPin, Calendar, FileCheck, FileText, Edit, ListChecks, RotateCcw, Save, SlidersHorizontal } from "lucide-react";
+import { Building2, Users, CreditCard, Award, ArrowLeft, Mail, Phone, MapPin, Calendar, FileCheck, FileText, Edit, ListChecks, RotateCcw, Save, SlidersHorizontal, School } from "lucide-react";
+import Link from "next/link";
 import { Modal, ModalFooter } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -58,6 +62,8 @@ export default function InstitutionDetailPage() {
   useEffect(() => { setMounted(true); }, []);
 
   const { data: inst } = useInstitutionById(params.id as string);
+  const { data: currentSession } = useCurrentSession();
+  const { data: examCenters = [] } = useExamCenters(currentSession?.id);
   const { data: students = [] } = useStudentsByInstitution(inst?.id || '');
   // Fetch enough registrations (newest first) to derive each student's
   // actual status from their latest application
@@ -141,6 +147,28 @@ export default function InstitutionDetailPage() {
       (normalizeRollDigits(effectiveRollFrom) !== normalizeRollDigits(inst.markEntryRollFrom) ||
         normalizeRollDigits(effectiveRollTo) !== normalizeRollDigits(inst.markEntryRollTo)),
   );
+
+  const handleExamCenterChange = (nextCenterId: string) => {
+    if (!inst) return;
+    const center = examCenters.find((c) => c.id === nextCenterId);
+    updateInstitution.mutate(
+      { id: inst.id, data: { examCenterId: nextCenterId || null } },
+      {
+        onSuccess: () =>
+          toast(
+            'success',
+            nextCenterId && center
+              ? (isBn ? `পরীক্ষা কেন্দ্র সেট করা হয়েছে: ${center.name}` : `Exam center set to: ${center.name}`)
+              : (isBn ? 'পরীক্ষা কেন্দ্র সরানো হয়েছে' : 'Exam center unassigned')
+          ),
+        onError: (err) =>
+          toast(
+            'error',
+            err instanceof Error ? err.message : (isBn ? 'সংরক্ষণ ব্যর্থ' : 'Save failed')
+          ),
+      }
+    );
+  };
 
   /**
    * Grant/revoke this institution's admit-card download permission
@@ -535,6 +563,55 @@ export default function InstitutionDetailPage() {
                     <p className={`text-[11px] ${isDark ? 'text-zinc-300' : 'text-zinc-600'}`}>{inst.contactPerson}</p>
                   </div>
                 </div>
+              </div>
+            </div>
+
+            {/* Exam Center */}
+            <div className={`${card}`}>
+              <div className={`px-5 py-4 border-b flex items-center justify-between ${isDark ? "border-white/[0.06]" : "border-zinc-100"}`}>
+                <div className="flex items-center gap-2">
+                  <School className={`h-4 w-4 ${iconColor}`} />
+                  <h3 className={`text-sm font-semibold ${isDark ? "text-white" : "text-zinc-900"}`}>
+                    {isBn ? 'পরীক্ষা কেন্দ্র' : 'Exam Center'}
+                  </h3>
+                </div>
+                <Link
+                  href="/super-admin/exam-centers"
+                  className="text-[11px] text-brand-accent hover:underline"
+                >
+                  {isBn ? 'কেন্দ্র পরিচালনা' : 'Manage centers'}
+                </Link>
+              </div>
+              <div className="p-5 space-y-2.5">
+                <Select
+                  value={inst.examCenterId || ""}
+                  onChange={(e) => handleExamCenterChange(e.target.value)}
+                  disabled={updateInstitution.isPending}
+                  options={[
+                    {
+                      label: isBn ? 'কেন্দ্র নির্ধারিত নয়' : 'Not assigned (auto / fallback)',
+                      value: "",
+                    },
+                    ...examCenters.map((c) => ({
+                      label: formatExamCenterLabel(c),
+                      value: c.id,
+                    })),
+                  ]}
+                  className={isDark ? 'bg-white/[0.04] border-white/[0.08] text-white' : 'bg-zinc-50 border-zinc-200 text-zinc-900'}
+                />
+                {examCenters.length === 0 ? (
+                  <p className={`text-[11px] ${isDark ? 'text-amber-400' : 'text-amber-600'}`}>
+                    {isBn
+                      ? 'এখনো কোনো পরীক্ষা কেন্দ্র তৈরি করা হয়নি — আগে পরীক্ষা কেন্দ্র পাতা থেকে কেন্দ্র তৈরি করুন।'
+                      : 'No exam centers created yet — add centers on the Exam Centers page first.'}
+                  </p>
+                ) : (
+                  <p className={`text-[11px] ${isDark ? 'text-zinc-500' : 'text-zinc-400'}`}>
+                    {isBn
+                      ? 'এই প্রতিষ্ঠানের সকল শিক্ষার্থীর প্রবেশপত্রে নির্বাচিত পরীক্ষা কেন্দ্র ব্যবহৃত হবে।'
+                      : 'All admit cards generated for this institution will use the selected exam center.'}
+                  </p>
+                )}
               </div>
             </div>
 

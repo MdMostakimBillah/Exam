@@ -7,7 +7,13 @@ const SUPABASE_TABLE = 'exam_centers';
 
 const EXAM_CENTER_COLUMNS = 'id,session_id,name,address,capacity,allocated,institution_id,created_at,updated_at';
 
-const DEFAULT_PAGE_SIZE = 20;
+const DEFAULT_PAGE_SIZE = 100;
+
+/** Canonical display string stored in admit_cards.exam_center and matched by center code lookup. */
+export function formatExamCenterLabel(center?: Pick<ExamCenter, 'name' | 'address'> | null): string {
+  if (!center) return '';
+  return center.address ? `${center.name} – ${center.address}` : center.name;
+}
 
 function mapExamCenter(data: any): ExamCenter {
   return {
@@ -83,7 +89,7 @@ export async function deleteExamCenter(id: string): Promise<boolean> {
   return !error;
 }
 
-export function useExamCenters(sessionId?: string, page?: number, pageSize?: number) {
+export function useExamCenters(sessionId?: string, page: number = 1, pageSize: number = DEFAULT_PAGE_SIZE) {
   return useQuery({
     queryKey: ['exam_centers', sessionId, page, pageSize],
     queryFn: () => fetchExamCenters(sessionId, page, pageSize),

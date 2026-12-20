@@ -9,11 +9,12 @@ import { useTableSelection } from "@/hooks/use-table-selection";
 import { useUrlSearchSync } from "@/hooks/use-url-search";
 import { PdfExportModal, type PdfColumn } from "@/components/ui/pdf-export-modal";
 import { useInstitutions, useUpdateInstitution, useDeleteInstitution, useInstitutionName } from "@/lib/storage/institutions";
+import { useExamCenters, formatExamCenterLabel } from "@/lib/storage/exam-centers";
 import { createInstitutionWithAccountServer } from "@/lib/auth/institution-actions";
 import { useInstitutionStudentCounts } from "@/lib/storage/students";
 import { useCurrentSession } from "@/lib/storage/sessions";
 import { Institution } from "@/lib/types";
-import { Building2, Search, Users, Mail, Phone, Trash2, Eye, Check, X, Ban, Plus, FileDown, Edit, Lock, Unlock } from "lucide-react";
+import { Building2, Search, Users, Mail, Phone, Trash2, Eye, Check, X, Ban, Plus, FileDown, Edit, Lock, Unlock, School } from "lucide-react";
 import { formatRollRangeLabel } from "@/lib/marks/roll-range";
 import { TableActionMenu, TableActionItem, TableActionDivider } from "@/components/ui/table-action-menu";
 import { Modal, ModalFooter } from "@/components/ui/modal";
@@ -53,6 +54,7 @@ export default function InstitutionsPage() {
     district: "",
     contactPerson: "",
     contactPersonPhone: "",
+    examCenterId: "",
   });
   const [updating, setUpdating] = useState(false);
 
@@ -67,6 +69,11 @@ export default function InstitutionsPage() {
   // (a new empty session shows 0 everywhere). The stored lifetime counter
   // is only used while the counts query is still loading.
   const { data: currentSession } = useCurrentSession();
+  const { data: examCenters = [] } = useExamCenters(currentSession?.id);
+  const examCenterMap = useMemo(
+    () => new Map(examCenters.map((c) => [c.id, c])),
+    [examCenters]
+  );
   const { data: studentCounts, isSuccess: countsLoaded } = useInstitutionStudentCounts(currentSession?.id);
   const liveStudentCount = (i: Institution) =>
     countsLoaded ? (studentCounts?.[i.id] ?? 0) : i.totalStudents;
@@ -139,6 +146,7 @@ export default function InstitutionsPage() {
       district: inst.district || "",
       contactPerson: inst.contactPerson || "",
       contactPersonPhone: inst.contactPersonPhone || "",
+      examCenterId: inst.examCenterId || "",
     });
     setOpenDropdown(null);
   };
@@ -164,6 +172,7 @@ export default function InstitutionsPage() {
           district: editForm.district.trim(),
           contactPerson: editForm.contactPerson.trim(),
           contactPersonPhone: editForm.contactPersonPhone.trim(),
+          examCenterId: editForm.examCenterId || null,
         },
       });
       toast("success", isBn ? "প্রতিষ্ঠানের নাম ও তথ্য সফলভাবে আপডেট হয়েছে" : "Institution name and details updated successfully");
@@ -375,6 +384,7 @@ export default function InstitutionsPage() {
                   <TableHead className={`text-[10px] font-medium uppercase tracking-wider ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'কোড' : 'Code'}</TableHead>
                   <TableHead className={`text-[10px] font-medium uppercase tracking-wider hidden md:table-cell ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'যোগাযোগ' : 'Contact'}</TableHead>
                   <TableHead className={`text-[10px] font-medium uppercase tracking-wider ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'শিক্ষার্থী' : 'Students'}</TableHead>
+                  <TableHead className={`text-[10px] font-medium uppercase tracking-wider hidden lg:table-cell ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'পরীক্ষা কেন্দ্র' : 'Exam Center'}</TableHead>
                   <TableHead className={`text-[10px] font-medium uppercase tracking-wider hidden lg:table-cell ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'নম্বর প্রবেশ' : 'Mark Entry'}</TableHead>
                   <TableHead className={`text-[10px] font-medium uppercase tracking-wider ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'স্ট্যাটাস' : 'Status'}</TableHead>
                   <TableHead className={`text-[10px] font-medium uppercase tracking-wider ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'কার্যকলাপ' : 'Action'}</TableHead>
@@ -421,6 +431,33 @@ export default function InstitutionsPage() {
                       <span className="flex items-center gap-1.5">
                         <Users className="h-3.5 w-3.5" /> {liveStudentCount(inst)}
                       </span>
+                    </TableCell>
+                    <TableCell className="hidden lg:table-cell">
+                      <button
+                        type="button"
+                        onClick={() => handleStartEdit(inst)}
+                        className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium transition-colors max-w-[180px] ${
+                          inst.examCenterId && examCenterMap.get(inst.examCenterId)
+                            ? isDark
+                              ? 'bg-white/[0.06] text-zinc-200 hover:bg-white/[0.1]'
+                              : 'bg-zinc-100 text-zinc-800 hover:bg-zinc-200/70'
+                            : isDark
+                              ? 'bg-white/[0.03] text-zinc-500 hover:bg-white/[0.07]'
+                              : 'bg-zinc-50 text-zinc-400 hover:bg-zinc-100'
+                        }`}
+                        title={
+                          inst.examCenterId && examCenterMap.get(inst.examCenterId)
+                            ? formatExamCenterLabel(examCenterMap.get(inst.examCenterId))
+                            : (isBn ? 'কেন্দ্র নির্ধারণ করুন' : 'Assign exam center')
+                        }
+                      >
+                        <School className="h-3 w-3 shrink-0" />
+                        <span className="truncate">
+                          {inst.examCenterId && examCenterMap.get(inst.examCenterId)
+                            ? examCenterMap.get(inst.examCenterId)!.name
+                            : (isBn ? 'নির্ধারিত নয়' : 'Not set')}
+                        </span>
+                      </button>
                     </TableCell>
                     <TableCell className="hidden lg:table-cell">
                       <Link
@@ -650,6 +687,21 @@ export default function InstitutionsPage() {
             <div className="col-span-2 sm:col-span-1">
               <label className={`block text-xs mb-1 ${isDark ? 'text-zinc-400' : 'text-zinc-600'}`}>{isBn ? 'জেলা' : 'District'}</label>
               <Input value={editForm.district} onChange={(e) => setEditForm({ ...editForm, district: e.target.value })} placeholder={isBn ? 'জেলা' : 'District'} />
+            </div>
+            <div className="col-span-2">
+              <label className={`block text-xs mb-1 ${isDark ? 'text-zinc-400' : 'text-zinc-600'}`}>{isBn ? 'পরীক্ষা কেন্দ্র' : 'Exam Center'}</label>
+              <Select
+                value={editForm.examCenterId}
+                onChange={(e) => setEditForm({ ...editForm, examCenterId: e.target.value })}
+                options={[
+                  { label: isBn ? 'কেন্দ্র নির্ধারিত নয়' : 'Not assigned (auto / fallback)', value: '' },
+                  ...examCenters.map((c) => ({
+                    label: formatExamCenterLabel(c),
+                    value: c.id,
+                  })),
+                ]}
+                className={isDark ? 'bg-white/[0.04] border-white/[0.08] text-white' : 'bg-zinc-50 border-zinc-200 text-zinc-900'}
+              />
             </div>
           </div>
           <ModalFooter>
