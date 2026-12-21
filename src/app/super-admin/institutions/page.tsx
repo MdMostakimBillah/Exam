@@ -10,7 +10,7 @@ import { useUrlSearchSync } from "@/hooks/use-url-search";
 import { PdfExportModal, type PdfColumn } from "@/components/ui/pdf-export-modal";
 import { useInstitutions, useUpdateInstitution, useDeleteInstitution, useInstitutionName } from "@/lib/storage/institutions";
 import { useExamCenters, formatExamCenterLabel } from "@/lib/storage/exam-centers";
-import { createInstitutionWithAccountServer, getInstitutionPasswordsServer, setInstitutionPasswordServer } from "@/lib/auth/institution-actions";
+import { createInstitutionWithAccountServer, getInstitutionPasswordsServer, updateInstitutionCredentialsServer } from "@/lib/auth/institution-actions";
 import { useInstitutionStudentCounts } from "@/lib/storage/students";
 import { useCurrentSession } from "@/lib/storage/sessions";
 import { Institution } from "@/lib/types";
@@ -61,6 +61,7 @@ export default function InstitutionsPage() {
   const [showAllPasswords, setShowAllPasswords] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [passwordModalInst, setPasswordModalInst] = useState<Institution | null>(null);
+  const [emailInput, setEmailInput] = useState("");
   const [passwordInput, setPasswordInput] = useState("");
   const [showPasswordInput, setShowPasswordInput] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
@@ -175,13 +176,25 @@ export default function InstitutionsPage() {
     }
     setUpdating(true);
     try {
+      const nextEmail = editForm.email.trim();
+      const prevEmail = (editingInst.email || "").trim();
+      if (nextEmail && nextEmail.toLowerCase() !== prevEmail.toLowerCase()) {
+        const credRes = await updateInstitutionCredentialsServer({
+          institutionId: editingInst.id,
+          email: nextEmail,
+        });
+        if (!credRes.success) {
+          toast("error", credRes.error || (isBn ? "লগইন ইমেইল আপডেট ব্যর্থ হয়েছে" : "Failed to update login email"));
+          return;
+        }
+      }
       await updateInstitutionMutation.mutateAsync({
         id: editingInst.id,
         data: {
           name: editForm.name.trim().toUpperCase(),
           nameEn: editForm.nameEn.trim().toUpperCase(),
           code: editForm.code.trim(),
-          email: editForm.email.trim(),
+          email: nextEmail,
           phone: editForm.phone.trim(),
           address: editForm.address.trim(),
           city: editForm.city.trim(),
@@ -191,6 +204,10 @@ export default function InstitutionsPage() {
           examCenterId: editForm.examCenterId || null,
         },
       });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["institution-passwords"] }),
+        queryClient.invalidateQueries({ queryKey: ["institution-password", editingInst.id] }),
+      ]);
       toast("success", isBn ? "প্রতিষ্ঠানের নাম ও তথ্য সফলভাবে আপডেট হয়েছে" : "Institution name and details updated successfully");
       setEditingInst(null);
       setRefreshKey(k => k + 1);
@@ -307,31 +324,53 @@ export default function InstitutionsPage() {
 
   const handleOpenPasswordModal = (inst: Institution) => {
     setPasswordModalInst(inst);
-    setPasswordInput(institutionPasswords[inst.id] || "");
+    setEmailInput(inst.email || "");
+    setPasswordInput("");
     setShowPasswordInput(true);
     setOpenDropdown(null);
   };
 
   const handleSavePassword = async () => {
     if (!passwordModalInst) return;
-    if (passwordInput.length < 8) {
+    const trimmedEmail = emailInput.trim();
+    const emailChanged = trimmedEmail.toLowerCase() !== (passwordModalInst.email || "").trim().toLowerCase();
+    const hasNewPassword = passwordInput.length > 0;
+
+    if (!trimmedEmail.includes("@")) {
+      toast("error", isBn ? "সঠিক ইমেইল দিন" : "Enter a valid email");
+      return;
+    }
+    if (hasNewPassword && passwordInput.length < 8) {
       toast("error", isBn ? "পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে" : "Password must be at least 8 characters");
       return;
     }
+    if (!emailChanged && !hasNewPassword) {
+      toast("error", isBn ? "ইমেইল অথবা নতুন পাসওয়ার্ড পরিবর্তন করুন" : "Change the email or enter a new password");
+      return;
+    }
+
     setSavingPassword(true);
     try {
-      const res = await setInstitutionPasswordServer(passwordModalInst.id, passwordInput);
+      const res = await updateInstitutionCredentialsServer({
+        institutionId: passwordModalInst.id,
+        ...(emailChanged ? { email: trimmedEmail } : {}),
+        ...(hasNewPassword ? { password: passwordInput } : {}),
+      });
       if (!res.success) {
-        toast("error", res.error || (isBn ? "পাসওয়ার্ড সংরক্ষণ ব্যর্থ" : "Could not save password"));
+        toast("error", res.error || (isBn ? "সংরক্ষণ ব্যর্থ হয়েছে" : "Could not update credentials"));
         return;
       }
-      await queryClient.invalidateQueries({ queryKey: ["institution-passwords"] });
-      await queryClient.invalidateQueries({ queryKey: ["institution-password", passwordModalInst.id] });
-      toast("success", isBn ? "প্রতিষ্ঠানের পাসওয়ার্ড সংরক্ষিত হয়েছে" : "Institution password updated");
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["institutions"] }),
+        queryClient.invalidateQueries({ queryKey: ["institution-passwords"] }),
+        queryClient.invalidateQueries({ queryKey: ["institution-password", passwordModalInst.id] }),
+      ]);
+      toast("success", isBn ? "প্রতিষ্ঠানের ইমেইল ও পাসওয়ার্ড আপডেট হয়েছে" : "Institution credentials updated");
       setPasswordModalInst(null);
+      setEmailInput("");
       setPasswordInput("");
     } catch (err) {
-      toast("error", err instanceof Error ? err.message : (isBn ? "পাসওয়ার্ড সংরক্ষণ ব্যর্থ" : "Could not save password"));
+      toast("error", err instanceof Error ? err.message : (isBn ? "সংরক্ষণ ব্যর্থ হয়েছে" : "Could not update credentials"));
     } finally {
       setSavingPassword(false);
     }
@@ -652,7 +691,7 @@ export default function InstitutionsPage() {
                           <Edit className="h-3.5 w-3.5" /> {isBn ? 'নাম / তথ্য পরিবর্তন' : 'Edit Name / Details'}
                         </TableActionItem>
                         <TableActionItem onClick={() => handleOpenPasswordModal(inst)} isDark={isDark}>
-                          <KeyRound className="h-3.5 w-3.5" /> {isBn ? 'পাসওয়ার্ড সেট / পরিবর্তন' : 'Set / Reset Password'}
+                          <KeyRound className="h-3.5 w-3.5" /> {isBn ? 'ইমেইল ও পাসওয়ার্ড পরিবর্তন' : 'Change Email & Password'}
                         </TableActionItem>
                         <Link href={`/super-admin/institutions/${inst.id}`} onClick={() => setOpenDropdown(null)}>
                           <TableActionItem onClick={() => {}} isDark={isDark}>
@@ -857,18 +896,33 @@ export default function InstitutionsPage() {
           </ModalFooter>
         </Modal>
 
-        {/* Set / Reset Institution Password Modal */}
+        {/* Update Institution Login Email & Password Modal */}
         <Modal
           open={!!passwordModalInst}
           onClose={() => setPasswordModalInst(null)}
-          title={isBn ? 'প্রতিষ্ঠানের লগইন পাসওয়ার্ড' : 'Institution Login Password'}
+          title={isBn ? 'প্রতিষ্ঠানের লগইন ইমেইল ও পাসওয়ার্ড' : 'Institution Login Email & Password'}
           maxWidth="max-w-md"
         >
           {passwordModalInst && (
             <div className="space-y-3">
               <div className={`rounded-md p-3 text-xs ${isDark ? 'bg-white/[0.04] text-zinc-300' : 'bg-zinc-50 text-zinc-700'}`}>
                 <p className="font-semibold">{instName(passwordModalInst.name, passwordModalInst.id)}</p>
-                <p className={`text-[11px] mt-0.5 ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{passwordModalInst.email}</p>
+                {institutionPasswords[passwordModalInst.id] && (
+                  <p className={`text-[11px] mt-0.5 font-mono ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>
+                    {isBn ? 'বর্তমান পাসওয়ার্ড:' : 'Current password:'} {institutionPasswords[passwordModalInst.id]}
+                  </p>
+                )}
+              </div>
+              <div>
+                <label className={`block text-xs mb-1 ${isDark ? 'text-zinc-400' : 'text-zinc-600'}`}>
+                  {isBn ? 'লগইন ইমেইল' : 'Login Email'}
+                </label>
+                <Input
+                  type="email"
+                  value={emailInput}
+                  onChange={(e) => setEmailInput(e.target.value)}
+                  placeholder="institution@example.com"
+                />
               </div>
               <div>
                 <label className={`block text-xs mb-1 ${isDark ? 'text-zinc-400' : 'text-zinc-600'}`}>
@@ -879,7 +933,11 @@ export default function InstitutionsPage() {
                     type={showPasswordInput ? 'text' : 'password'}
                     value={passwordInput}
                     onChange={(e) => setPasswordInput(e.target.value)}
-                    placeholder={isBn ? 'নতুন পাসওয়ার্ড লিখুন' : 'Enter new password'}
+                    placeholder={
+                      institutionPasswords[passwordModalInst.id]
+                        ? (isBn ? 'অপরিবর্তিত রাখতে ফাঁকা রাখুন' : 'Leave blank to keep current password')
+                        : (isBn ? 'নতুন পাসওয়ার্ড লিখুন' : 'Enter new password')
+                    }
                     className="pr-9 font-mono"
                     autoComplete="new-password"
                   />
@@ -903,10 +961,14 @@ export default function InstitutionsPage() {
             </button>
             <button
               onClick={handleSavePassword}
-              disabled={savingPassword || passwordInput.length < 8}
+              disabled={
+                savingPassword ||
+                !emailInput.trim().includes("@") ||
+                (passwordInput.length > 0 && passwordInput.length < 8)
+              }
               className="px-4 py-2 rounded-md text-[11px] font-medium bg-brand-accent text-brand-accent-fg hover:opacity-90 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              {savingPassword ? (isBn ? 'সংরক্ষণ হচ্ছে...' : 'Saving...') : (isBn ? 'পাসওয়ার্ড সংরক্ষণ' : 'Save Password')}
+              {savingPassword ? (isBn ? 'সংরক্ষণ হচ্ছে...' : 'Saving...') : (isBn ? 'সংরক্ষণ করুন' : 'Save Changes')}
             </button>
           </ModalFooter>
         </Modal>

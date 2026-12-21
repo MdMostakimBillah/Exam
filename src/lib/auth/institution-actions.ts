@@ -476,6 +476,142 @@ export async function getInstitutionPasswordServer(institutionId: string): Promi
 }
 
 /**
+ * Super admin: update an institution's login email and/or password anytime.
+ * Keeps `auth.users`, `profiles`, and `institutions.email` synchronized.
+ */
+export async function updateInstitutionCredentialsServer(params: {
+  institutionId: string;
+  email?: string;
+  password?: string;
+}): Promise<{ success: boolean; email?: string; password?: string; error?: string }> {
+  try {
+    const caller = await requireSuperAdmin();
+    if (!caller.ok) return { success: false, error: caller.error };
+
+    const institutionId = String(params.institutionId || "").trim();
+    if (!institutionId) return { success: false, error: "Institution id is required" };
+
+    const nextEmail = params.email !== undefined ? String(params.email).trim() : undefined;
+    const nextPassword = params.password !== undefined && params.password !== "" ? String(params.password) : undefined;
+
+    if (nextEmail === undefined && nextPassword === undefined) {
+      return { success: false, error: "Provide an email or password to update" };
+    }
+    if (nextEmail !== undefined && (!nextEmail.includes("@") || nextEmail.length > 254)) {
+      return { success: false, error: "A valid email is required" };
+    }
+    if (nextPassword !== undefined && nextPassword.length < 8) {
+      return { success: false, error: "Password must be at least 8 characters" };
+    }
+
+    const { inst, authUser, role } = await resolveInstitutionAdminUser(institutionId);
+    if (!inst) return { success: false, error: "Institution not found" };
+    if (role === "super_admin") {
+      return { success: false, error: "Cannot change a super admin account from institution settings" };
+    }
+
+    const targetEmail = nextEmail ?? String(authUser?.email || inst.email || "").trim();
+
+    if (authUser) {
+      const authPatch: {
+        email?: string;
+        password?: string;
+        email_confirm?: boolean;
+        app_metadata?: Record<string, unknown>;
+      } = {};
+
+      if (nextEmail && nextEmail.toLowerCase() !== String(authUser.email || "").trim().toLowerCase()) {
+        authPatch.email = nextEmail;
+        authPatch.email_confirm = true;
+      }
+      if (nextPassword) {
+        const existingMeta = (authUser.app_metadata as Record<string, unknown>) || {};
+        authPatch.password = nextPassword;
+        authPatch.email_confirm = true;
+        authPatch.app_metadata = { ...existingMeta, enc_pw: encryptPassword(nextPassword) };
+      }
+
+      if (Object.keys(authPatch).length > 0) {
+        const { error: updErr } = await supabaseAdmin.auth.admin.updateUserById(authUser.id, authPatch);
+        if (updErr) {
+          const duplicate = /already been registered|already exists|duplicate/i.test(updErr.message);
+          return {
+            success: false,
+            error: duplicate ? "An account with this email already exists" : updErr.message,
+          };
+        }
+      }
+
+      if (nextEmail) {
+        const { error: profErr } = await supabaseAdmin
+          .from("profiles")
+          .update({ email: nextEmail, updated_at: new Date().toISOString() })
+          .eq("id", authUser.id);
+        if (profErr) return { success: false, error: profErr.message };
+      }
+
+      const instPatch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+      if (nextEmail) instPatch.email = nextEmail;
+      if (!inst.admin_user_id) instPatch.admin_user_id = authUser.id;
+      const { error: instUpdErr } = await supabaseAdmin
+        .from("institutions")
+        .update(instPatch)
+        .eq("id", inst.id);
+      if (instUpdErr) return { success: false, error: instUpdErr.message };
+
+      return { success: true, email: targetEmail, password: nextPassword };
+    }
+
+    // Legacy institution without an auth account yet
+    if (nextPassword) {
+      if (!targetEmail.includes("@")) {
+        return { success: false, error: "Institution has no valid login email" };
+      }
+      const { data: created, error: createErr } = await supabaseAdmin.auth.admin.createUser({
+        email: targetEmail,
+        password: nextPassword,
+        email_confirm: true,
+        app_metadata: { enc_pw: encryptPassword(nextPassword) },
+        user_metadata: { name: inst.name, role: "institution_admin", institution_id: inst.id },
+      });
+      if (createErr || !created.user) {
+        return { success: false, error: createErr?.message || "Could not create login account" };
+      }
+
+      await supabaseAdmin.from("profiles").upsert(
+        {
+          id: created.user.id,
+          email: targetEmail,
+          name: inst.name,
+          role: "institution_admin",
+          institution_id: inst.id,
+        },
+        { onConflict: "id" }
+      );
+      await supabaseAdmin
+        .from("institutions")
+        .update({ email: targetEmail, admin_user_id: created.user.id, updated_at: new Date().toISOString() })
+        .eq("id", inst.id);
+
+      return { success: true, email: targetEmail, password: nextPassword };
+    }
+
+    // Email-only update on an institution with no auth account yet
+    if (nextEmail) {
+      const { error: instUpdErr } = await supabaseAdmin
+        .from("institutions")
+        .update({ email: nextEmail, updated_at: new Date().toISOString() })
+        .eq("id", inst.id);
+      if (instUpdErr) return { success: false, error: instUpdErr.message };
+    }
+
+    return { success: true, email: targetEmail };
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/**
  * Super admin: set or reset an institution's login password (and record it in
  * the server-side vault so the super admin can view/copy it afterwards).
  */
@@ -483,68 +619,6 @@ export async function setInstitutionPasswordServer(
   institutionId: string,
   newPassword: string
 ): Promise<{ success: boolean; password?: string; error?: string }> {
-  try {
-    const caller = await requireSuperAdmin();
-    if (!caller.ok) return { success: false, error: caller.error };
-    if (!institutionId) return { success: false, error: "Institution id is required" };
-    if (typeof newPassword !== "string" || newPassword.length < 8) {
-      return { success: false, error: "Password must be at least 8 characters" };
-    }
-
-    const { inst, authUser, role } = await resolveInstitutionAdminUser(institutionId);
-    if (!inst) return { success: false, error: "Institution not found" };
-    if (role === "super_admin") {
-      return { success: false, error: "Cannot change a super admin password from institution settings" };
-    }
-
-    const encrypted = encryptPassword(newPassword);
-
-    if (authUser) {
-      const existingMeta = (authUser.app_metadata as Record<string, unknown>) || {};
-      const { error: updErr } = await supabaseAdmin.auth.admin.updateUserById(authUser.id, {
-        password: newPassword,
-        email_confirm: true,
-        app_metadata: { ...existingMeta, enc_pw: encrypted },
-      });
-      if (updErr) return { success: false, error: updErr.message };
-
-      if (!inst.admin_user_id) {
-        await supabaseAdmin.from("institutions").update({ admin_user_id: authUser.id }).eq("id", inst.id);
-      }
-      return { success: true, password: newPassword };
-    }
-
-    // Legacy institution without an auth account yet — create one using its email
-    const email = String(inst.email || "").trim();
-    if (!email.includes("@")) {
-      return { success: false, error: "Institution has no valid login email" };
-    }
-
-    const { data: created, error: createErr } = await supabaseAdmin.auth.admin.createUser({
-      email,
-      password: newPassword,
-      email_confirm: true,
-      app_metadata: { enc_pw: encrypted },
-      user_metadata: { name: inst.name, role: "institution_admin", institution_id: inst.id },
-    });
-    if (createErr || !created.user) {
-      return { success: false, error: createErr?.message || "Could not create login account" };
-    }
-
-    await supabaseAdmin.from("profiles").upsert(
-      {
-        id: created.user.id,
-        email,
-        name: inst.name,
-        role: "institution_admin",
-        institution_id: inst.id,
-      },
-      { onConflict: "id" }
-    );
-    await supabaseAdmin.from("institutions").update({ admin_user_id: created.user.id }).eq("id", inst.id);
-
-    return { success: true, password: newPassword };
-  } catch (err: unknown) {
-    return { success: false, error: err instanceof Error ? err.message : String(err) };
-  }
+  const res = await updateInstitutionCredentialsServer({ institutionId, password: newPassword });
+  return { success: res.success, password: res.password, error: res.error };
 }

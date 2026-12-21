@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useInstitutionById, useUpdateInstitution } from "@/lib/storage/institutions";
-import { getInstitutionPasswordServer, setInstitutionPasswordServer } from "@/lib/auth/institution-actions";
+import { getInstitutionPasswordServer, updateInstitutionCredentialsServer } from "@/lib/auth/institution-actions";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useExamCenters, formatExamCenterLabel } from "@/lib/storage/exam-centers";
 import { useCurrentSession } from "@/lib/storage/sessions";
@@ -63,6 +63,7 @@ export default function InstitutionDetailPage() {
   const [showInstPassword, setShowInstPassword] = useState(false);
   const [copiedPw, setCopiedPw] = useState(false);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [emailDraft, setEmailDraft] = useState("");
   const [passwordDraft, setPasswordDraft] = useState("");
   const [showDraftPw, setShowDraftPw] = useState(true);
   const [savingPw, setSavingPw] = useState(false);
@@ -345,13 +346,25 @@ export default function InstitutionDetailPage() {
     }
     setUpdating(true);
     try {
+      const nextEmail = editForm.email.trim();
+      const prevEmail = (inst.email || "").trim();
+      if (nextEmail && nextEmail.toLowerCase() !== prevEmail.toLowerCase()) {
+        const credRes = await updateInstitutionCredentialsServer({
+          institutionId: inst.id,
+          email: nextEmail,
+        });
+        if (!credRes.success) {
+          toast("error", credRes.error || (isBn ? "লগইন ইমেইল আপডেট ব্যর্থ হয়েছে" : "Failed to update login email"));
+          return;
+        }
+      }
       await updateInstitution.mutateAsync({
         id: inst.id,
         data: {
           name: editForm.name.trim().toUpperCase(),
           nameEn: editForm.nameEn.trim().toUpperCase(),
           code: editForm.code.trim(),
-          email: editForm.email.trim(),
+          email: nextEmail,
           phone: editForm.phone.trim(),
           address: editForm.address.trim(),
           city: editForm.city.trim(),
@@ -360,6 +373,10 @@ export default function InstitutionDetailPage() {
           contactPersonPhone: editForm.contactPersonPhone.trim(),
         },
       });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["institution-password", inst.id] }),
+        queryClient.invalidateQueries({ queryKey: ["institution-passwords"] }),
+      ]);
       toast("success", isBn ? "প্রতিষ্ঠানের নাম ও তথ্য সফলভাবে আপডেট হয়েছে" : "Institution name and details updated successfully");
       setShowEditModal(false);
     } catch (err) {
@@ -605,15 +622,14 @@ export default function InstitutionDetailPage() {
                         <button
                           type="button"
                           onClick={() => {
-                            setPasswordDraft(passwordInfo?.password || "");
+                            setEmailDraft(passwordInfo?.loginEmail || inst.email || "");
+                            setPasswordDraft("");
                             setShowDraftPw(true);
                             setShowPasswordModal(true);
                           }}
                           className="text-[10px] font-medium text-brand-accent hover:underline"
                         >
-                          {passwordInfo?.password
-                            ? (isBn ? 'পরিবর্তন' : 'Reset')
-                            : (isBn ? 'সেট করুন' : 'Set password')}
+                          {isBn ? 'ইমেইল / পাসওয়ার্ড পরিবর্তন' : 'Edit credentials'}
                         </button>
                       </div>
                       {passwordInfo?.password ? (
@@ -1059,19 +1075,32 @@ export default function InstitutionDetailPage() {
           saving={updateInstitution.isPending}
         />
 
-        {/* Set / Reset Password Modal */}
+        {/* Update Login Email & Password Modal */}
         <Modal
           open={showPasswordModal}
           onClose={() => setShowPasswordModal(false)}
-          title={isBn ? 'প্রতিষ্ঠানের লগইন পাসওয়ার্ড' : 'Institution Login Password'}
+          title={isBn ? 'প্রতিষ্ঠানের লগইন ইমেইল ও পাসওয়ার্ড' : 'Institution Login Email & Password'}
           maxWidth="max-w-md"
         >
           <div className="space-y-3">
             <div className={`rounded-md p-3 text-xs ${isDark ? 'bg-white/[0.04] text-zinc-300' : 'bg-zinc-50 text-zinc-700'}`}>
               <p className="font-semibold">{isBn ? inst.name : (inst.nameEn || inst.name)}</p>
-              <p className={`text-[11px] mt-0.5 ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>
-                {passwordInfo?.loginEmail || inst.email}
-              </p>
+              {passwordInfo?.password && (
+                <p className={`text-[11px] mt-0.5 font-mono ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>
+                  {isBn ? 'বর্তমান পাসওয়ার্ড:' : 'Current password:'} {passwordInfo.password}
+                </p>
+              )}
+            </div>
+            <div>
+              <label className={`block text-xs mb-1 ${isDark ? 'text-zinc-400' : 'text-zinc-600'}`}>
+                {isBn ? 'লগইন ইমেইল' : 'Login Email'}
+              </label>
+              <Input
+                type="email"
+                value={emailDraft}
+                onChange={(e) => setEmailDraft(e.target.value)}
+                placeholder="institution@example.com"
+              />
             </div>
             <div>
               <label className={`block text-xs mb-1 ${isDark ? 'text-zinc-400' : 'text-zinc-600'}`}>
@@ -1082,7 +1111,11 @@ export default function InstitutionDetailPage() {
                   type={showDraftPw ? 'text' : 'password'}
                   value={passwordDraft}
                   onChange={(e) => setPasswordDraft(e.target.value)}
-                  placeholder={isBn ? 'নতুন পাসওয়ার্ড লিখুন' : 'Enter new password'}
+                  placeholder={
+                    passwordInfo?.password
+                      ? (isBn ? 'অপরিবর্তিত রাখতে ফাঁকা রাখুন' : 'Leave blank to keep current password')
+                      : (isBn ? 'নতুন পাসওয়ার্ড লিখুন' : 'Enter new password')
+                  }
                   className="pr-9 font-mono"
                   autoComplete="new-password"
                 />
@@ -1104,21 +1137,38 @@ export default function InstitutionDetailPage() {
               {isBn ? 'বাতিল' : 'Cancel'}
             </button>
             <button
-              disabled={savingPw || passwordDraft.length < 8}
+              disabled={
+                savingPw ||
+                !emailDraft.trim().includes("@") ||
+                (passwordDraft.length > 0 && passwordDraft.length < 8)
+              }
               onClick={async () => {
-                if (passwordDraft.length < 8) return;
+                const trimmedEmail = emailDraft.trim();
+                const currentEmail = (passwordInfo?.loginEmail || inst.email || "").trim();
+                const emailChanged = trimmedEmail.toLowerCase() !== currentEmail.toLowerCase();
+                const hasNewPassword = passwordDraft.length > 0;
+                if (!emailChanged && !hasNewPassword) {
+                  toast('error', isBn ? 'ইমেইল অথবা নতুন পাসওয়ার্ড পরিবর্তন করুন' : 'Change the email or enter a new password');
+                  return;
+                }
+                if (hasNewPassword && passwordDraft.length < 8) return;
                 setSavingPw(true);
                 try {
-                  const res = await setInstitutionPasswordServer(inst.id, passwordDraft);
+                  const res = await updateInstitutionCredentialsServer({
+                    institutionId: inst.id,
+                    ...(emailChanged ? { email: trimmedEmail } : {}),
+                    ...(hasNewPassword ? { password: passwordDraft } : {}),
+                  });
                   if (!res.success) {
                     toast('error', res.error || (isBn ? 'সংরক্ষণ ব্যর্থ' : 'Save failed'));
                     return;
                   }
                   await Promise.all([
+                    queryClient.invalidateQueries({ queryKey: ["institutions"] }),
                     queryClient.invalidateQueries({ queryKey: ["institution-password", inst.id] }),
                     queryClient.invalidateQueries({ queryKey: ["institution-passwords"] }),
                   ]);
-                  toast('success', isBn ? 'পাসওয়ার্ড সংরক্ষিত হয়েছে' : 'Institution password saved');
+                  toast('success', isBn ? 'প্রতিষ্ঠানের ইমেইল ও পাসওয়ার্ড আপডেট হয়েছে' : 'Institution credentials updated');
                   setShowPasswordModal(false);
                 } catch (err) {
                   toast('error', err instanceof Error ? err.message : (isBn ? 'সংরক্ষণ ব্যর্থ' : 'Save failed'));
@@ -1128,7 +1178,7 @@ export default function InstitutionDetailPage() {
               }}
               className="px-4 py-2 rounded-md text-[11px] font-medium bg-brand-accent text-brand-accent-fg hover:opacity-90 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              {savingPw ? (isBn ? 'সংরক্ষণ হচ্ছে...' : 'Saving...') : (isBn ? 'সংরক্ষণ করুন' : 'Save Password')}
+              {savingPw ? (isBn ? 'সংরক্ষণ হচ্ছে...' : 'Saving...') : (isBn ? 'সংরক্ষণ করুন' : 'Save Changes')}
             </button>
           </ModalFooter>
         </Modal>
