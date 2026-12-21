@@ -333,6 +333,57 @@ export function useRegistrationFeeSummary(sessionId?: string) {
   });
 }
 
+export interface RegistrationClassCountRow {
+  institutionId: string;
+  examId: string;
+  className: string;
+  status: string;
+}
+
+/**
+ * Lightweight query returning only (institutionId, examId, className, status)
+ * for all registrations in a session, paged past PostgREST's 1000-row cap.
+ * Used by Super Admin reports to render the institution × class application matrix.
+ */
+export async function fetchRegistrationClassCounts(sessionId?: string): Promise<RegistrationClassCountRow[]> {
+  const supabase = createClient();
+  const sid = sessionId || (await fetchCurrentSession())?.id;
+  if (!sid) return [];
+  const PAGE = 1000;
+  const all: any[] = [];
+  for (let page = 0; page < 50; page++) {
+    const from = page * PAGE;
+    const { data, error } = await supabase
+      .from(SUPABASE_TABLE)
+      .select('institution_id, exam_id, class_name, status')
+      .eq('session_id', sid)
+      .order('created_at', { ascending: false })
+      .range(from, from + PAGE - 1);
+    if (error) {
+      console.error('[registrations] fetchRegistrationClassCounts error:', error);
+      break;
+    }
+    if (!data) break;
+    all.push(...data);
+    if (data.length < PAGE) break;
+  }
+  return all.map((d: any) => ({
+    institutionId: d.institution_id || '',
+    examId: d.exam_id || '',
+    className: (d.class_name || '').trim(),
+    status: d.status || '',
+  }));
+}
+
+export function useRegistrationClassCounts(sessionId?: string) {
+  return useQuery({
+    queryKey: ['registrations', 'class-counts', sessionId],
+    queryFn: () => fetchRegistrationClassCounts(sessionId),
+    enabled: !!sessionId,
+    staleTime: 30 * 1000,
+  });
+}
+
 /**
  * Fetches ALL application_ids globally (no institution filter, no pagination).
  * Used by generateAppId to find the next available number.

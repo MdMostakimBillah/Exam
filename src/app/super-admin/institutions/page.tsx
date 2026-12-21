@@ -14,7 +14,7 @@ import { createInstitutionWithAccountServer } from "@/lib/auth/institution-actio
 import { useInstitutionStudentCounts } from "@/lib/storage/students";
 import { useCurrentSession } from "@/lib/storage/sessions";
 import { Institution } from "@/lib/types";
-import { Building2, Search, Users, Mail, Phone, Trash2, Eye, Check, X, Ban, Plus, FileDown, Edit, Lock, Unlock, School } from "lucide-react";
+import { Building2, Search, Users, Mail, Phone, Trash2, Eye, Check, X, Ban, Plus, FileDown, Edit, Lock, Unlock, School, BarChart3 } from "lucide-react";
 import { formatRollRangeLabel } from "@/lib/marks/roll-range";
 import { TableActionMenu, TableActionItem, TableActionDivider } from "@/components/ui/table-action-menu";
 import { Modal, ModalFooter } from "@/components/ui/modal";
@@ -287,12 +287,20 @@ export default function InstitutionsPage() {
               {isBn ? 'নিবন্ধিত প্রতিষ্ঠান পরিচালনা করুন' : 'Manage registered institutions'}
             </p>
           </div>
-          <button
-            onClick={() => { resetForm(); setShowCreateModal(true); }}
-            className={`flex items-center gap-2 px-4 py-2 rounded-md text-[11px] font-medium transition-colors shrink-0 ${"bg-brand-accent text-brand-accent-fg hover:opacity-90"}`}
-          >
-            <Plus className="h-3.5 w-3.5" /> {isBn ? 'প্রতিষ্ঠান যোগ করুন' : 'Add Institution'}
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <Link
+              href="/super-admin/reports#institution-class-wise"
+              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-md text-[11px] font-medium border transition-colors ${isDark ? "border-white/[0.1] bg-white/[0.04] text-zinc-200 hover:bg-white/[0.08]" : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50"}`}
+            >
+              <BarChart3 className="h-3.5 w-3.5" /> {isBn ? 'শ্রেণীভিত্তিক রিপোর্ট' : 'Class-wise Report'}
+            </Link>
+            <button
+              onClick={() => { resetForm(); setShowCreateModal(true); }}
+              className={`flex items-center gap-2 px-4 py-2 rounded-md text-[11px] font-medium transition-colors shrink-0 ${"bg-brand-accent text-brand-accent-fg hover:opacity-90"}`}
+            >
+              <Plus className="h-3.5 w-3.5" /> {isBn ? 'প্রতিষ্ঠান যোগ করুন' : 'Add Institution'}
+            </button>
+          </div>
         </div>
 
         {/* Metric Cards */}

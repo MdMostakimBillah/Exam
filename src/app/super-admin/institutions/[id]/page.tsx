@@ -11,7 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
 import { useStudentsByInstitution } from "@/lib/storage/students";
-import { useRegistrationsByInstitution } from "@/lib/storage/registrations";
+import { useAllRegistrationsByInstitution } from "@/lib/storage/registrations";
 import { usePaymentsByInstitution } from "@/lib/storage/payments";
 import { useResultsByInstitution } from "@/lib/storage/results";
 import { useCertificatesByInstitution } from "@/lib/storage/certificates";
@@ -64,13 +64,25 @@ export default function InstitutionDetailPage() {
   const { data: inst } = useInstitutionById(params.id as string);
   const { data: currentSession } = useCurrentSession();
   const { data: examCenters = [] } = useExamCenters(currentSession?.id);
-  const { data: students = [] } = useStudentsByInstitution(inst?.id || '');
-  // Fetch enough registrations (newest first) to derive each student's
-  // actual status from their latest application
-  const { data: regs = [] } = useRegistrationsByInstitution(inst?.id || '', undefined, 1, 200);
+  const { data: students = [] } = useStudentsByInstitution(inst?.id || '', currentSession?.id);
+  // Fetch all registrations for this institution+session so class-wise counts
+  // and student statuses stay accurate past 200 rows.
+  const { data: regs = [] } = useAllRegistrationsByInstitution(inst?.id || '', currentSession?.id);
   const { data: payments = [] } = usePaymentsByInstitution(inst?.id || '');
   const { data: results = [] } = useResultsByInstitution(inst?.id || '');
   const { data: certs = [] } = useCertificatesByInstitution(inst?.id || '');
+
+  const classWiseCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const r of regs) {
+      const cls = (r.className || '').trim();
+      if (!cls) continue;
+      counts.set(cls, (counts.get(cls) || 0) + 1);
+    }
+    return Array.from(counts.entries()).sort((a, b) =>
+      a[0].localeCompare(b[0], undefined, { numeric: true })
+    );
+  }, [regs]);
 
   // studentId -> their newest registration
   const regByStudent = useMemo(() => {
@@ -851,6 +863,34 @@ export default function InstitutionDetailPage() {
                   <span className={`text-[11px] ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'বকেয়া' : 'Due Amount'}</span>
                   <span className={`text-[11px] font-medium ${isDark ? 'text-zinc-200' : 'text-zinc-700'}`}>৳{totalDue.toLocaleString()}</span>
                 </div>
+              </div>
+            </div>
+
+            {/* Class-wise Applications */}
+            <div className={`${card}`}>
+              <div className={`px-5 py-4 border-b flex items-center justify-between ${isDark ? "border-white/[0.06]" : "border-zinc-100"}`}>
+                <h3 className={`text-sm font-semibold ${isDark ? "text-white" : "text-zinc-900"}`}>
+                  {isBn ? 'শ্রেণীভিত্তিক আবেদন' : 'Class-wise Applications'}
+                </h3>
+                <span className={`text-[11px] font-semibold ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>
+                  {regs.length} {isBn ? 'মোট' : 'total'}
+                </span>
+              </div>
+              <div className="p-5 space-y-2.5">
+                {classWiseCounts.length === 0 ? (
+                  <p className={`text-[11px] text-center py-2 ${isDark ? 'text-zinc-500' : 'text-zinc-400'}`}>
+                    {isBn ? 'কোনো আবেদন পাওয়া যায়নি' : 'No applications yet'}
+                  </p>
+                ) : (
+                  classWiseCounts.map(([cls, count]) => (
+                    <div key={cls} className="flex items-center justify-between">
+                      <span className={`text-[11px] ${isDark ? 'text-zinc-300' : 'text-zinc-600'}`}>{cls}</span>
+                      <span className={`inline-flex items-center justify-center min-w-[26px] px-2 py-0.5 rounded text-[11px] font-semibold ${isDark ? 'bg-white/[0.06] text-zinc-200' : 'bg-zinc-100 text-zinc-800'}`}>
+                        {count}
+                      </span>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           </div>
