@@ -5,6 +5,8 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useInstitutionById, useUpdateInstitution } from "@/lib/storage/institutions";
+import { getInstitutionPasswordServer, setInstitutionPasswordServer } from "@/lib/auth/institution-actions";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useExamCenters, formatExamCenterLabel } from "@/lib/storage/exam-centers";
 import { useCurrentSession } from "@/lib/storage/sessions";
 import { Switch } from "@/components/ui/switch";
@@ -16,7 +18,7 @@ import { usePaymentsByInstitution } from "@/lib/storage/payments";
 import { useResultsByInstitution } from "@/lib/storage/results";
 import { useCertificatesByInstitution } from "@/lib/storage/certificates";
 import { Student, Registration } from "@/lib/types";
-import { Building2, Users, CreditCard, Award, ArrowLeft, Mail, Phone, MapPin, Calendar, FileCheck, FileText, Edit, ListChecks, RotateCcw, Save, SlidersHorizontal, School } from "lucide-react";
+import { Building2, Users, CreditCard, Award, ArrowLeft, Mail, Phone, MapPin, Calendar, FileCheck, FileText, Edit, ListChecks, RotateCcw, Save, SlidersHorizontal, School, KeyRound, Eye, EyeOff, Copy, Check } from "lucide-react";
 import Link from "next/link";
 import { Modal, ModalFooter } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
@@ -58,10 +60,27 @@ export default function InstitutionDetailPage() {
   const [updating, setUpdating] = useState(false);
   const [rollRangeDraft, setRollRangeDraft] = useState<{ id: string; from: string; to: string } | null>(null);
   const [manageRangesOpen, setManageRangesOpen] = useState(false);
+  const [showInstPassword, setShowInstPassword] = useState(false);
+  const [copiedPw, setCopiedPw] = useState(false);
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [passwordDraft, setPasswordDraft] = useState("");
+  const [showDraftPw, setShowDraftPw] = useState(true);
+  const [savingPw, setSavingPw] = useState(false);
+  const queryClient = useQueryClient();
 
   useEffect(() => { setMounted(true); }, []);
 
   const { data: inst } = useInstitutionById(params.id as string);
+  const { data: passwordInfo } = useQuery({
+    queryKey: ["institution-password", inst?.id],
+    queryFn: async () => {
+      const res = await getInstitutionPasswordServer(inst!.id);
+      if (!res.success) return { password: null as string | null, loginEmail: inst?.email || null };
+      return { password: res.password ?? null, loginEmail: res.loginEmail ?? inst?.email ?? null };
+    },
+    enabled: !!inst?.id,
+    staleTime: 60 * 1000,
+  });
   const { data: currentSession } = useCurrentSession();
   const { data: examCenters = [] } = useExamCenters(currentSession?.id);
   const { data: students = [] } = useStudentsByInstitution(inst?.id || '', currentSession?.id);
@@ -575,6 +594,66 @@ export default function InstitutionDetailPage() {
                     <p className={`text-[11px] ${isDark ? 'text-zinc-300' : 'text-zinc-600'}`}>{inst.contactPerson}</p>
                   </div>
                 </div>
+                <div className={`pt-3 border-t ${isDark ? 'border-white/[0.06]' : 'border-zinc-100'}`}>
+                  <div className="flex items-start gap-3">
+                    <KeyRound className={`h-4 w-4 ${iconColor} mt-0.5 shrink-0`} />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className={`text-[10px] ${isDark ? 'text-zinc-500' : 'text-zinc-400'}`}>
+                          {isBn ? 'লগইন পাসওয়ার্ড' : 'Login Password'}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPasswordDraft(passwordInfo?.password || "");
+                            setShowDraftPw(true);
+                            setShowPasswordModal(true);
+                          }}
+                          className="text-[10px] font-medium text-brand-accent hover:underline"
+                        >
+                          {passwordInfo?.password
+                            ? (isBn ? 'পরিবর্তন' : 'Reset')
+                            : (isBn ? 'সেট করুন' : 'Set password')}
+                        </button>
+                      </div>
+                      {passwordInfo?.password ? (
+                        <div className="flex items-center gap-1.5 mt-1">
+                          <span className={`font-mono text-[11px] select-all truncate ${isDark ? 'text-zinc-200' : 'text-zinc-800'}`}>
+                            {showInstPassword ? passwordInfo.password : '••••••••'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setShowInstPassword((v) => !v)}
+                            className={`p-1 rounded transition-colors ${isDark ? 'text-zinc-400 hover:text-white hover:bg-white/[0.08]' : 'text-zinc-500 hover:text-zinc-800 hover:bg-zinc-100'}`}
+                            title={showInstPassword ? (isBn ? 'লুকান' : 'Hide') : (isBn ? 'দেখুন' : 'Show')}
+                          >
+                            {showInstPassword ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await navigator.clipboard.writeText(passwordInfo.password!);
+                                setCopiedPw(true);
+                                setTimeout(() => setCopiedPw(false), 1500);
+                              } catch {
+                                toast('error', isBn ? 'কপি করা যায়নি' : 'Could not copy password');
+                              }
+                            }}
+                            className={`p-1 rounded transition-colors ${isDark ? 'text-zinc-400 hover:text-white hover:bg-white/[0.08]' : 'text-zinc-500 hover:text-zinc-800 hover:bg-zinc-100'}`}
+                            title={isBn ? 'কপি করুন' : 'Copy'}
+                          >
+                            {copiedPw ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
+                          </button>
+                        </div>
+                      ) : (
+                        <p className={`text-[11px] mt-0.5 ${isDark ? 'text-zinc-500' : 'text-zinc-400'}`}>
+                          {isBn ? 'এখনও সংরক্ষিত নেই' : 'Not recorded yet'}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -979,6 +1058,80 @@ export default function InstitutionDetailPage() {
           isBn={isBn}
           saving={updateInstitution.isPending}
         />
+
+        {/* Set / Reset Password Modal */}
+        <Modal
+          open={showPasswordModal}
+          onClose={() => setShowPasswordModal(false)}
+          title={isBn ? 'প্রতিষ্ঠানের লগইন পাসওয়ার্ড' : 'Institution Login Password'}
+          maxWidth="max-w-md"
+        >
+          <div className="space-y-3">
+            <div className={`rounded-md p-3 text-xs ${isDark ? 'bg-white/[0.04] text-zinc-300' : 'bg-zinc-50 text-zinc-700'}`}>
+              <p className="font-semibold">{isBn ? inst.name : (inst.nameEn || inst.name)}</p>
+              <p className={`text-[11px] mt-0.5 ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>
+                {passwordInfo?.loginEmail || inst.email}
+              </p>
+            </div>
+            <div>
+              <label className={`block text-xs mb-1 ${isDark ? 'text-zinc-400' : 'text-zinc-600'}`}>
+                {isBn ? 'নতুন পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)' : 'New Password (min 8 characters)'}
+              </label>
+              <div className="relative">
+                <Input
+                  type={showDraftPw ? 'text' : 'password'}
+                  value={passwordDraft}
+                  onChange={(e) => setPasswordDraft(e.target.value)}
+                  placeholder={isBn ? 'নতুন পাসওয়ার্ড লিখুন' : 'Enter new password'}
+                  className="pr-9 font-mono"
+                  autoComplete="new-password"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowDraftPw((v) => !v)}
+                  className={`absolute right-2.5 top-1/2 -translate-y-1/2 ${isDark ? 'text-zinc-400 hover:text-white' : 'text-zinc-500 hover:text-zinc-800'}`}
+                >
+                  {showDraftPw ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                </button>
+              </div>
+            </div>
+          </div>
+          <ModalFooter>
+            <button
+              onClick={() => setShowPasswordModal(false)}
+              className={`px-4 py-2 rounded-md text-[11px] font-medium transition-colors ${isDark ? 'bg-white/[0.08] text-zinc-300 hover:text-white' : 'bg-zinc-100 text-zinc-700 hover:text-zinc-900'}`}
+            >
+              {isBn ? 'বাতিল' : 'Cancel'}
+            </button>
+            <button
+              disabled={savingPw || passwordDraft.length < 8}
+              onClick={async () => {
+                if (passwordDraft.length < 8) return;
+                setSavingPw(true);
+                try {
+                  const res = await setInstitutionPasswordServer(inst.id, passwordDraft);
+                  if (!res.success) {
+                    toast('error', res.error || (isBn ? 'সংরক্ষণ ব্যর্থ' : 'Save failed'));
+                    return;
+                  }
+                  await Promise.all([
+                    queryClient.invalidateQueries({ queryKey: ["institution-password", inst.id] }),
+                    queryClient.invalidateQueries({ queryKey: ["institution-passwords"] }),
+                  ]);
+                  toast('success', isBn ? 'পাসওয়ার্ড সংরক্ষিত হয়েছে' : 'Institution password saved');
+                  setShowPasswordModal(false);
+                } catch (err) {
+                  toast('error', err instanceof Error ? err.message : (isBn ? 'সংরক্ষণ ব্যর্থ' : 'Save failed'));
+                } finally {
+                  setSavingPw(false);
+                }
+              }}
+              className="px-4 py-2 rounded-md text-[11px] font-medium bg-brand-accent text-brand-accent-fg hover:opacity-90 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {savingPw ? (isBn ? 'সংরক্ষণ হচ্ছে...' : 'Saving...') : (isBn ? 'সংরক্ষণ করুন' : 'Save Password')}
+            </button>
+          </ModalFooter>
+        </Modal>
       </div>
     </div>
   );

@@ -2,6 +2,7 @@
 
 import { createClient } from "@supabase/supabase-js";
 import { requireRegistrationOpen, requireUser } from "./action-guard";
+import { encryptPassword } from "./password-vault";
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -103,6 +104,9 @@ export async function registerInstitution(data: {
       email: data.email,
       password: data.password,
       email_confirm: true,
+      app_metadata: {
+        enc_pw: encryptPassword(data.password),
+      },
       user_metadata: {
         name: data.nameEnglish || data.name,
         role: "institution_admin",

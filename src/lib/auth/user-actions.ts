@@ -2,6 +2,7 @@
 
 import { createClient } from "@supabase/supabase-js";
 import { requireSuperAdmin } from "./action-guard";
+import { encryptPassword } from "./password-vault";
 
 // SERVICE ROLE: every export in this file MUST call requireSuperAdmin() before
 // touching this client. Without that check any anonymous caller could mint a
@@ -44,6 +45,7 @@ export async function createUserServer(data: {
       email: data.email,
       password: data.password,
       email_confirm: true,
+      ...(role !== "super_admin" ? { app_metadata: { enc_pw: encryptPassword(data.password) } } : {}),
       user_metadata: {
         name: data.name,
         role,
@@ -136,8 +138,26 @@ export async function updateUserServer(data: {
       if (authErr) return { success: false, error: authErr.message };
     }
     if (data.password) {
+      let nextAppMetadata: Record<string, unknown> | undefined;
+      try {
+        const [{ data: existingProfile }, { data: existingAuth }] = await Promise.all([
+          supabaseAdmin.from("profiles").select("role").eq("id", data.userId).maybeSingle(),
+          supabaseAdmin.auth.admin.getUserById(data.userId),
+        ]);
+        const effectiveRole = role ?? String(existingProfile?.role || "").toLowerCase();
+        if (effectiveRole !== "super_admin" && effectiveRole !== "student") {
+          nextAppMetadata = {
+            ...((existingAuth?.user?.app_metadata as Record<string, unknown>) || {}),
+            enc_pw: encryptPassword(data.password),
+          };
+        }
+      } catch {
+        // Vault sync is best-effort and must not block password updates
+      }
+
       const { error: pwErr } = await supabaseAdmin.auth.admin.updateUserById(data.userId, {
         password: data.password,
+        ...(nextAppMetadata ? { app_metadata: nextAppMetadata } : {}),
       });
       if (pwErr) return { success: false, error: pwErr.message };
     }

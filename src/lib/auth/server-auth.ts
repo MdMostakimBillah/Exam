@@ -3,6 +3,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { createClient as createAdminClient } from "@supabase/supabase-js";
 import { headers } from "next/headers";
+import { decryptPassword, saveEncryptedAccountPassword } from "./password-vault";
 
 // Lockout bookkeeping runs on the SERVICE ROLE client. These RPCs write to
 // login_attempts and read it back, so they must NOT be reachable through the
@@ -122,6 +123,13 @@ export async function loginWithLockout(email: string, password: string): Promise
     if (profile) {
       const normalizedRole = profile.role.toUpperCase();
 
+      if (normalizedRole === "INSTITUTION_ADMIN" || normalizedRole === "STAFF") {
+        const appMeta = (data.user.app_metadata as Record<string, unknown>) || {};
+        if (decryptPassword(appMeta.enc_pw) !== password) {
+          await saveEncryptedAccountPassword(supabaseAdmin, data.user.id, password, appMeta).catch(() => undefined);
+        }
+      }
+
       return {
         success: true,
         user: {
@@ -215,6 +223,20 @@ export async function changePassword(currentPassword: string, newPassword: strin
 
   if (updateError) {
     return { success: false, error: updateError.message };
+  }
+
+  try {
+    const { data: profile } = await supabaseAdmin
+      .from("profiles")
+      .select("role")
+      .eq("id", user.id)
+      .maybeSingle();
+    const role = String(profile?.role || "").toLowerCase();
+    if (role === "institution_admin" || role === "staff") {
+      await saveEncryptedAccountPassword(supabaseAdmin, user.id, newPassword);
+    }
+  } catch {
+    // Best-effort sync for institution password vault
   }
 
   return { success: true };

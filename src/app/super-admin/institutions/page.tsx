@@ -10,11 +10,11 @@ import { useUrlSearchSync } from "@/hooks/use-url-search";
 import { PdfExportModal, type PdfColumn } from "@/components/ui/pdf-export-modal";
 import { useInstitutions, useUpdateInstitution, useDeleteInstitution, useInstitutionName } from "@/lib/storage/institutions";
 import { useExamCenters, formatExamCenterLabel } from "@/lib/storage/exam-centers";
-import { createInstitutionWithAccountServer } from "@/lib/auth/institution-actions";
+import { createInstitutionWithAccountServer, getInstitutionPasswordsServer, setInstitutionPasswordServer } from "@/lib/auth/institution-actions";
 import { useInstitutionStudentCounts } from "@/lib/storage/students";
 import { useCurrentSession } from "@/lib/storage/sessions";
 import { Institution } from "@/lib/types";
-import { Building2, Search, Users, Mail, Phone, Trash2, Eye, Check, X, Ban, Plus, FileDown, Edit, Lock, Unlock, School, BarChart3 } from "lucide-react";
+import { Building2, Search, Users, Mail, Phone, Trash2, Eye, EyeOff, Check, X, Ban, Plus, FileDown, Edit, Lock, Unlock, School, BarChart3, KeyRound, Copy } from "lucide-react";
 import { formatRollRangeLabel } from "@/lib/marks/roll-range";
 import { TableActionMenu, TableActionItem, TableActionDivider } from "@/components/ui/table-action-menu";
 import { Modal, ModalFooter } from "@/components/ui/modal";
@@ -23,7 +23,7 @@ import { useLang } from "@/contexts/language-context";
 import { useToast } from "@/components/ui/toast";
 import Link from "next/link";
 import { LoadingBar } from "@/components/ui/loading-bar";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 export default function InstitutionsPage() {
   const [mounted, setMounted] = useState(false);
@@ -57,11 +57,27 @@ export default function InstitutionsPage() {
     examCenterId: "",
   });
   const [updating, setUpdating] = useState(false);
+  const [visiblePasswordIds, setVisiblePasswordIds] = useState<Set<string>>(() => new Set());
+  const [showAllPasswords, setShowAllPasswords] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [passwordModalInst, setPasswordModalInst] = useState<Institution | null>(null);
+  const [passwordInput, setPasswordInput] = useState("");
+  const [showPasswordInput, setShowPasswordInput] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
 
   useEffect(() => { setMounted(true); }, []);
   useUrlSearchSync(setSearch);
 
   const { data: institutions = [], isFetching, error: institutionsError } = useInstitutions();
+  const { data: institutionPasswords = {} } = useQuery({
+    queryKey: ["institution-passwords"],
+    queryFn: async () => {
+      const res = await getInstitutionPasswordsServer();
+      if (!res.success) return {};
+      return res.passwords || {};
+    },
+    staleTime: 60 * 1000,
+  });
   const queryClient = useQueryClient();
   const updateInstitutionMutation = useUpdateInstitution();
   const deleteInstitutionMutation = useDeleteInstitution();
@@ -256,7 +272,10 @@ export default function InstitutionsPage() {
       resetForm();
       setShowCreateModal(false);
       setRefreshKey(k => k + 1);
-      await queryClient.invalidateQueries({ queryKey: ["institutions"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["institutions"] }),
+        queryClient.invalidateQueries({ queryKey: ["institution-passwords"] }),
+      ]);
       toast("success", isBn
         ? "প্রতিষ্ঠান তৈরি হয়েছে — এই ইমেইল ও পাসওয়ার্ড দিয়ে সরাসরি লগইন করা যাবে (কোনো ইমেইল যাচাই নেই)"
         : "Institution created — log in with its email & password (no email verification)");
@@ -264,6 +283,57 @@ export default function InstitutionsPage() {
       toast("error", `${isBn ? "প্রতিষ্ঠান তৈরি করা যায়নি" : "Could not create institution"}: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setCreating(false);
+    }
+  };
+
+  const togglePasswordVisibility = (id: string) => {
+    setVisiblePasswordIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const handleCopyPassword = async (id: string, pw: string) => {
+    try {
+      await navigator.clipboard.writeText(pw);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1500);
+    } catch {
+      toast("error", isBn ? "কপি করা যায়নি" : "Could not copy password");
+    }
+  };
+
+  const handleOpenPasswordModal = (inst: Institution) => {
+    setPasswordModalInst(inst);
+    setPasswordInput(institutionPasswords[inst.id] || "");
+    setShowPasswordInput(true);
+    setOpenDropdown(null);
+  };
+
+  const handleSavePassword = async () => {
+    if (!passwordModalInst) return;
+    if (passwordInput.length < 8) {
+      toast("error", isBn ? "পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে" : "Password must be at least 8 characters");
+      return;
+    }
+    setSavingPassword(true);
+    try {
+      const res = await setInstitutionPasswordServer(passwordModalInst.id, passwordInput);
+      if (!res.success) {
+        toast("error", res.error || (isBn ? "পাসওয়ার্ড সংরক্ষণ ব্যর্থ" : "Could not save password"));
+        return;
+      }
+      await queryClient.invalidateQueries({ queryKey: ["institution-passwords"] });
+      await queryClient.invalidateQueries({ queryKey: ["institution-password", passwordModalInst.id] });
+      toast("success", isBn ? "প্রতিষ্ঠানের পাসওয়ার্ড সংরক্ষিত হয়েছে" : "Institution password updated");
+      setPasswordModalInst(null);
+      setPasswordInput("");
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : (isBn ? "পাসওয়ার্ড সংরক্ষণ ব্যর্থ" : "Could not save password"));
+    } finally {
+      setSavingPassword(false);
     }
   };
 
@@ -391,6 +461,19 @@ export default function InstitutionsPage() {
                   <TableHead className={`text-[10px] font-medium uppercase tracking-wider ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'প্রতিষ্ঠান' : 'Institution'}</TableHead>
                   <TableHead className={`text-[10px] font-medium uppercase tracking-wider ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'কোড' : 'Code'}</TableHead>
                   <TableHead className={`text-[10px] font-medium uppercase tracking-wider hidden md:table-cell ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'যোগাযোগ' : 'Contact'}</TableHead>
+                  <TableHead className={`text-[10px] font-medium uppercase tracking-wider ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>
+                    <div className="flex items-center gap-1.5">
+                      <span>{isBn ? 'পাসওয়ার্ড' : 'Password'}</span>
+                      <button
+                        type="button"
+                        onClick={() => setShowAllPasswords((v) => !v)}
+                        title={showAllPasswords ? (isBn ? 'সব লুকান' : 'Hide all') : (isBn ? 'সব দেখান' : 'Show all')}
+                        className={`p-0.5 rounded transition-colors ${isDark ? 'hover:bg-white/[0.08] text-zinc-400 hover:text-white' : 'hover:bg-zinc-200 text-zinc-500 hover:text-zinc-800'}`}
+                      >
+                        {showAllPasswords ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                      </button>
+                    </div>
+                  </TableHead>
                   <TableHead className={`text-[10px] font-medium uppercase tracking-wider ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'শিক্ষার্থী' : 'Students'}</TableHead>
                   <TableHead className={`text-[10px] font-medium uppercase tracking-wider hidden lg:table-cell ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'পরীক্ষা কেন্দ্র' : 'Exam Center'}</TableHead>
                   <TableHead className={`text-[10px] font-medium uppercase tracking-wider hidden lg:table-cell ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'নম্বর প্রবেশ' : 'Mark Entry'}</TableHead>
@@ -434,6 +517,48 @@ export default function InstitutionsPage() {
                           <Phone className="h-3 w-3" /> {inst.phone}
                         </p>
                       </div>
+                    </TableCell>
+                    <TableCell>
+                      {(() => {
+                        const pw = institutionPasswords[inst.id];
+                        const isVisible = showAllPasswords || visiblePasswordIds.has(inst.id);
+                        if (!pw) {
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenPasswordModal(inst)}
+                              className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[10px] font-medium transition-colors ${isDark ? 'bg-white/[0.04] text-zinc-400 hover:bg-white/[0.08] hover:text-white' : 'bg-zinc-100 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-800'}`}
+                              title={isBn ? 'পাসওয়ার্ড সেট করুন' : 'Set login password'}
+                            >
+                              <KeyRound className="h-3 w-3" />
+                              {isBn ? 'সেট করুন' : 'Set'}
+                            </button>
+                          );
+                        }
+                        return (
+                          <div className="flex items-center gap-1">
+                            <span className={`font-mono text-[11px] select-all ${isDark ? 'text-zinc-200' : 'text-zinc-800'}`}>
+                              {isVisible ? pw : '••••••••'}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => togglePasswordVisibility(inst.id)}
+                              className={`p-1 rounded transition-colors ${isDark ? 'text-zinc-400 hover:text-white hover:bg-white/[0.08]' : 'text-zinc-500 hover:text-zinc-800 hover:bg-zinc-100'}`}
+                              title={isVisible ? (isBn ? 'লুকান' : 'Hide') : (isBn ? 'দেখুন' : 'Show')}
+                            >
+                              {isVisible ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleCopyPassword(inst.id, pw)}
+                              className={`p-1 rounded transition-colors ${isDark ? 'text-zinc-400 hover:text-white hover:bg-white/[0.08]' : 'text-zinc-500 hover:text-zinc-800 hover:bg-zinc-100'}`}
+                              title={isBn ? 'কপি করুন' : 'Copy'}
+                            >
+                              {copiedId === inst.id ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
+                            </button>
+                          </div>
+                        );
+                      })()}
                     </TableCell>
                     <TableCell className={`text-[11px] ${isDark ? 'text-zinc-300' : 'text-zinc-600'}`}>
                       <span className="flex items-center gap-1.5">
@@ -525,6 +650,9 @@ export default function InstitutionsPage() {
                         <TableActionDivider isDark={isDark} />
                         <TableActionItem onClick={() => handleStartEdit(inst)} isDark={isDark}>
                           <Edit className="h-3.5 w-3.5" /> {isBn ? 'নাম / তথ্য পরিবর্তন' : 'Edit Name / Details'}
+                        </TableActionItem>
+                        <TableActionItem onClick={() => handleOpenPasswordModal(inst)} isDark={isDark}>
+                          <KeyRound className="h-3.5 w-3.5" /> {isBn ? 'পাসওয়ার্ড সেট / পরিবর্তন' : 'Set / Reset Password'}
                         </TableActionItem>
                         <Link href={`/super-admin/institutions/${inst.id}`} onClick={() => setOpenDropdown(null)}>
                           <TableActionItem onClick={() => {}} isDark={isDark}>
@@ -725,6 +853,60 @@ export default function InstitutionsPage() {
               className="px-4 py-2 rounded-md text-[11px] font-medium bg-brand-accent text-brand-accent-fg hover:opacity-90 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {updating ? (isBn ? 'সংরক্ষণ হচ্ছে...' : 'Saving...') : (isBn ? 'পরিবর্তন সংরক্ষণ করুন' : 'Save Changes')}
+            </button>
+          </ModalFooter>
+        </Modal>
+
+        {/* Set / Reset Institution Password Modal */}
+        <Modal
+          open={!!passwordModalInst}
+          onClose={() => setPasswordModalInst(null)}
+          title={isBn ? 'প্রতিষ্ঠানের লগইন পাসওয়ার্ড' : 'Institution Login Password'}
+          maxWidth="max-w-md"
+        >
+          {passwordModalInst && (
+            <div className="space-y-3">
+              <div className={`rounded-md p-3 text-xs ${isDark ? 'bg-white/[0.04] text-zinc-300' : 'bg-zinc-50 text-zinc-700'}`}>
+                <p className="font-semibold">{instName(passwordModalInst.name, passwordModalInst.id)}</p>
+                <p className={`text-[11px] mt-0.5 ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{passwordModalInst.email}</p>
+              </div>
+              <div>
+                <label className={`block text-xs mb-1 ${isDark ? 'text-zinc-400' : 'text-zinc-600'}`}>
+                  {isBn ? 'নতুন পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)' : 'New Password (min 8 characters)'}
+                </label>
+                <div className="relative">
+                  <Input
+                    type={showPasswordInput ? 'text' : 'password'}
+                    value={passwordInput}
+                    onChange={(e) => setPasswordInput(e.target.value)}
+                    placeholder={isBn ? 'নতুন পাসওয়ার্ড লিখুন' : 'Enter new password'}
+                    className="pr-9 font-mono"
+                    autoComplete="new-password"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPasswordInput((v) => !v)}
+                    className={`absolute right-2.5 top-1/2 -translate-y-1/2 ${isDark ? 'text-zinc-400 hover:text-white' : 'text-zinc-500 hover:text-zinc-800'}`}
+                  >
+                    {showPasswordInput ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+          <ModalFooter>
+            <button
+              onClick={() => setPasswordModalInst(null)}
+              className={`px-4 py-2 rounded-md text-[11px] font-medium transition-colors ${isDark ? 'bg-white/[0.08] text-zinc-300 hover:text-white' : 'bg-zinc-100 text-zinc-700 hover:text-zinc-900'}`}
+            >
+              {isBn ? 'বাতিল' : 'Cancel'}
+            </button>
+            <button
+              onClick={handleSavePassword}
+              disabled={savingPassword || passwordInput.length < 8}
+              className="px-4 py-2 rounded-md text-[11px] font-medium bg-brand-accent text-brand-accent-fg hover:opacity-90 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {savingPassword ? (isBn ? 'সংরক্ষণ হচ্ছে...' : 'Saving...') : (isBn ? 'পাসওয়ার্ড সংরক্ষণ' : 'Save Password')}
             </button>
           </ModalFooter>
         </Modal>

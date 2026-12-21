@@ -3,6 +3,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { createClient as createServerClient } from "@/lib/supabase/server";
 import { requireSuperAdmin } from "./action-guard";
+import { decryptPassword, encryptPassword } from "./password-vault";
 
 // Service-role client: used ONLY to pre-read rows and to clean up
 // storage/auth AFTER the database wipe. The wipe itself runs through the
@@ -237,6 +238,7 @@ export async function createInstitutionWithAccountServer(data: {
       email,
       password: data.password,
       email_confirm: true,
+      app_metadata: { enc_pw: encryptPassword(data.password) },
       user_metadata: { name, role: "institution_admin", institution_id: inst.id },
     });
     if (authError) {
@@ -310,5 +312,239 @@ function parseStoragePath(url: string): { bucket: string; path: string } | null 
     return { bucket, path: parts.slice(objectIdx + 2).join("/") };
   } catch {
     return null;
+  }
+}
+
+async function listAllAuthUsers() {
+  const users: Array<{ id: string; email?: string; app_metadata?: Record<string, unknown> }> = [];
+  for (let page = 1; page <= 50; page++) {
+    const { data, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error || !data?.users?.length) break;
+    users.push(...(data.users as Array<{ id: string; email?: string; app_metadata?: Record<string, unknown> }>));
+    if (data.users.length < 1000) break;
+  }
+  return users;
+}
+
+async function resolveInstitutionAdminUser(institutionId: string) {
+  const { data: inst, error: instErr } = await supabaseAdmin
+    .from("institutions")
+    .select("id, name, email, admin_user_id")
+    .eq("id", institutionId)
+    .maybeSingle();
+  if (instErr || !inst) return { inst: null, authUser: null, role: "" };
+
+  const { data: instProfiles } = await supabaseAdmin
+    .from("profiles")
+    .select("id, role, email")
+    .eq("institution_id", institutionId);
+
+  const profileRoleById = new Map<string, string>();
+  let fallbackProfileId: string | null = null;
+  for (const p of instProfiles || []) {
+    const role = String(p.role || "").toLowerCase();
+    profileRoleById.set(p.id, role);
+    if (role === "institution_admin" && !fallbackProfileId) {
+      fallbackProfileId = p.id;
+    } else if (role === "staff" && !fallbackProfileId) {
+      fallbackProfileId = p.id;
+    }
+  }
+
+  const candidateId = inst.admin_user_id || fallbackProfileId;
+  if (candidateId) {
+    const { data: userRes } = await supabaseAdmin.auth.admin.getUserById(candidateId);
+    if (userRes?.user) {
+      let role = profileRoleById.get(userRes.user.id) || "";
+      if (!role) {
+        const { data: p } = await supabaseAdmin.from("profiles").select("role").eq("id", userRes.user.id).maybeSingle();
+        role = String(p?.role || "").toLowerCase();
+      }
+      return { inst, authUser: userRes.user, role };
+    }
+  }
+
+  const emailLc = String(inst.email || "").trim().toLowerCase();
+  if (emailLc) {
+    const allUsers = await listAllAuthUsers();
+    const matched = allUsers.find((u) => String(u.email || "").trim().toLowerCase() === emailLc);
+    if (matched) {
+      const { data: p } = await supabaseAdmin.from("profiles").select("role").eq("id", matched.id).maybeSingle();
+      return { inst, authUser: matched, role: String(p?.role || "").toLowerCase() };
+    }
+  }
+
+  return { inst, authUser: null, role: "" };
+}
+
+/**
+ * Super admin: read decrypted login passwords for all institutions that have a
+ * recorded password in the server-side vault. Never exposes super_admin or
+ * student passwords.
+ */
+export async function getInstitutionPasswordsServer(): Promise<{
+  success: boolean;
+  passwords?: Record<string, string>;
+  error?: string;
+}> {
+  try {
+    const caller = await requireSuperAdmin();
+    if (!caller.ok) return { success: false, error: caller.error };
+
+    const [{ data: insts, error: instErr }, { data: profiles }, allUsers] = await Promise.all([
+      supabaseAdmin.from("institutions").select("id, email, admin_user_id"),
+      supabaseAdmin.from("profiles").select("id, institution_id, role"),
+      listAllAuthUsers(),
+    ]);
+    if (instErr) return { success: false, error: instErr.message };
+
+    const userById = new Map(allUsers.map((u) => [u.id, u]));
+    const userByEmail = new Map<string, (typeof allUsers)[number]>();
+    for (const u of allUsers) {
+      const em = String(u.email || "").trim().toLowerCase();
+      if (em && !userByEmail.has(em)) userByEmail.set(em, u);
+    }
+
+    const roleByUserId = new Map<string, string>();
+    const instAdminByInstId = new Map<string, string>();
+    for (const p of profiles || []) {
+      const role = String(p.role || "").toLowerCase();
+      roleByUserId.set(p.id, role);
+      if (p.institution_id && (role === "institution_admin" || role === "staff")) {
+        const existing = instAdminByInstId.get(p.institution_id);
+        if (!existing || role === "institution_admin") {
+          instAdminByInstId.set(p.institution_id, p.id);
+        }
+      }
+    }
+
+    const passwords: Record<string, string> = {};
+    for (const inst of insts || []) {
+      const byAdminId = inst.admin_user_id ? userById.get(inst.admin_user_id) : undefined;
+      const byProfileId = instAdminByInstId.get(inst.id) ? userById.get(instAdminByInstId.get(inst.id)!) : undefined;
+      const byEmail = inst.email ? userByEmail.get(String(inst.email).trim().toLowerCase()) : undefined;
+
+      const candidates = [byAdminId, byProfileId, byEmail].filter(Boolean) as (typeof allUsers)[number][];
+      for (const candidate of candidates) {
+        const role = roleByUserId.get(candidate.id) || "";
+        if (role === "super_admin" || role === "student") continue;
+        const plain = decryptPassword(candidate.app_metadata?.enc_pw);
+        if (plain) {
+          passwords[inst.id] = plain;
+          break;
+        }
+      }
+    }
+
+    return { success: true, passwords };
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/**
+ * Super admin: read the recorded login password for a single institution.
+ */
+export async function getInstitutionPasswordServer(institutionId: string): Promise<{
+  success: boolean;
+  password?: string | null;
+  loginEmail?: string | null;
+  error?: string;
+}> {
+  try {
+    const caller = await requireSuperAdmin();
+    if (!caller.ok) return { success: false, error: caller.error };
+
+    const { inst, authUser, role } = await resolveInstitutionAdminUser(institutionId);
+    if (!inst) return { success: false, error: "Institution not found" };
+    if (role === "super_admin" || role === "student") {
+      return { success: true, password: null, loginEmail: inst.email || null };
+    }
+
+    const plain = authUser
+      ? decryptPassword((authUser.app_metadata as Record<string, unknown> | undefined)?.enc_pw)
+      : null;
+
+    return {
+      success: true,
+      password: plain,
+      loginEmail: authUser?.email || inst.email || null,
+    };
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/**
+ * Super admin: set or reset an institution's login password (and record it in
+ * the server-side vault so the super admin can view/copy it afterwards).
+ */
+export async function setInstitutionPasswordServer(
+  institutionId: string,
+  newPassword: string
+): Promise<{ success: boolean; password?: string; error?: string }> {
+  try {
+    const caller = await requireSuperAdmin();
+    if (!caller.ok) return { success: false, error: caller.error };
+    if (!institutionId) return { success: false, error: "Institution id is required" };
+    if (typeof newPassword !== "string" || newPassword.length < 8) {
+      return { success: false, error: "Password must be at least 8 characters" };
+    }
+
+    const { inst, authUser, role } = await resolveInstitutionAdminUser(institutionId);
+    if (!inst) return { success: false, error: "Institution not found" };
+    if (role === "super_admin") {
+      return { success: false, error: "Cannot change a super admin password from institution settings" };
+    }
+
+    const encrypted = encryptPassword(newPassword);
+
+    if (authUser) {
+      const existingMeta = (authUser.app_metadata as Record<string, unknown>) || {};
+      const { error: updErr } = await supabaseAdmin.auth.admin.updateUserById(authUser.id, {
+        password: newPassword,
+        email_confirm: true,
+        app_metadata: { ...existingMeta, enc_pw: encrypted },
+      });
+      if (updErr) return { success: false, error: updErr.message };
+
+      if (!inst.admin_user_id) {
+        await supabaseAdmin.from("institutions").update({ admin_user_id: authUser.id }).eq("id", inst.id);
+      }
+      return { success: true, password: newPassword };
+    }
+
+    // Legacy institution without an auth account yet — create one using its email
+    const email = String(inst.email || "").trim();
+    if (!email.includes("@")) {
+      return { success: false, error: "Institution has no valid login email" };
+    }
+
+    const { data: created, error: createErr } = await supabaseAdmin.auth.admin.createUser({
+      email,
+      password: newPassword,
+      email_confirm: true,
+      app_metadata: { enc_pw: encrypted },
+      user_metadata: { name: inst.name, role: "institution_admin", institution_id: inst.id },
+    });
+    if (createErr || !created.user) {
+      return { success: false, error: createErr?.message || "Could not create login account" };
+    }
+
+    await supabaseAdmin.from("profiles").upsert(
+      {
+        id: created.user.id,
+        email,
+        name: inst.name,
+        role: "institution_admin",
+        institution_id: inst.id,
+      },
+      { onConflict: "id" }
+    );
+    await supabaseAdmin.from("institutions").update({ admin_user_id: created.user.id }).eq("id", inst.id);
+
+    return { success: true, password: newPassword };
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : String(err) };
   }
 }
