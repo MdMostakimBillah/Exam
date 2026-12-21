@@ -2,6 +2,7 @@ import { Registration } from '../types';
 import { createClient } from '@/lib/supabase/client';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { fetchCurrentSession } from './sessions';
+import { deleteStudent, invalidateStudentRelatedQueries } from './students';
 
 const SUPABASE_TABLE = 'registrations';
 
@@ -440,8 +441,41 @@ export async function updateRegistration(id: string, data: Partial<Registration>
 
 export async function deleteRegistration(id: string): Promise<boolean> {
   const supabase = createClient();
+
+  // Look up the owning student before deleting so we can remove the student
+  // record if this was their only registration (prevents orphan students
+  // appearing in Super Admin / Institution views without a registration number).
+  const { data: reg, error: fetchError } = await supabase
+    .from(SUPABASE_TABLE)
+    .select('id, student_id')
+    .eq('id', id)
+    .maybeSingle();
+  if (fetchError) throw fetchError;
+
+  // Clean up registration-scoped child rows before deleting the registration
+  // (payments.registration_id is ON DELETE SET NULL; marks/admit_cards RLS
+  // checks ownership through registrations).
+  await Promise.all([
+    supabase.from('marks').delete().eq('registration_id', id),
+    supabase.from('admit_cards').delete().eq('registration_id', id),
+    supabase.from('payments').delete().eq('registration_id', id),
+  ]);
+
   const { error } = await supabase.from(SUPABASE_TABLE).delete().eq('id', id);
-  return !error;
+  if (error) throw error;
+
+  if (reg?.student_id) {
+    const { count, error: countError } = await supabase
+      .from(SUPABASE_TABLE)
+      .select('id', { count: 'exact', head: true })
+      .eq('student_id', reg.student_id);
+    if (countError) throw countError;
+    if ((count ?? 0) === 0) {
+      await deleteStudent(reg.student_id);
+    }
+  }
+
+  return true;
 }
 
 export function useRegistrations(sessionId?: string, page?: number, pageSize?: number) {
@@ -515,7 +549,7 @@ export function useDeleteRegistration() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => deleteRegistration(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['registrations'] }),
+    onSuccess: () => invalidateStudentRelatedQueries(qc),
   });
 }
 

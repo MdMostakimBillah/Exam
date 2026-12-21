@@ -213,10 +213,15 @@ export default function RegistrationsPage() {
 
   const handleDelete = async () => {
     if (!deletingReg) return;
-    await deleteRegistrationMutation.mutateAsync(deletingReg.id);
-    toast("success", isBn ? "নিবন্ধন মুছে ফেলা হয়েছে" : "Registration deleted");
-    setDeletingReg(null);
-    setRefreshKey(k => k + 1);
+    try {
+      await deleteRegistrationMutation.mutateAsync(deletingReg.id);
+      toast("success", isBn ? "নিবন্ধন ও শিক্ষার্থীর তথ্য মুছে ফেলা হয়েছে" : "Registration deleted");
+      setDeletingReg(null);
+      setRefreshKey(k => k + 1);
+    } catch (err: any) {
+      console.error("Delete registration failed:", err);
+      toast("error", isBn ? "নিবন্ধন মুছে ফেলা যায়নি। আবার চেষ্টা করুন।" : "Failed to delete registration. Please try again.");
+    }
   };
 
   const card = isDark
@@ -522,13 +527,13 @@ export default function RegistrationsPage() {
           <div className={`relative z-50 w-full max-w-md rounded-md p-6 shadow-2xl animate-scaleIn backdrop-blur-xl ${isDark ? 'border border-white/[0.06] bg-[#0D0D0D]' : 'border border-zinc-200 bg-white'}`}>
             <h3 className={`text-sm font-semibold mb-2 ${isDark ? "text-white" : "text-zinc-900"}`}>{isBn ? 'নিবন্ধন মুছুন?' : 'Delete Registration?'}</h3>
             <p className={`text-sm ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
-              {isBn ? `"${deletingReg.studentName}" -এর "${deletingReg.examName}" নিবন্ধন মুছে ফেলা হবে। এই কাজটি পূর্বাবস্থায় ফেরানো যাবে না।` : `Registration for "${deletingReg.studentName}" in "${deletingReg.examName}" will be deleted. This action cannot be undone.`}
+              {isBn ? `"${deletingReg.studentName}" -এর "${deletingReg.examName}" নিবন্ধন ও সংশ্লিষ্ট শিক্ষার্থীর তথ্য মুছে ফেলা হবে। এই কাজটি পূর্বাবস্থায় ফেরানো যাবে না।` : `Registration for "${deletingReg.studentName}" in "${deletingReg.examName}" (and the student record if no other registrations remain) will be permanently deleted. This action cannot be undone.`}
             </p>
             <div className="flex items-center justify-end gap-2 mt-6">
               <button onClick={() => setDeletingReg(null)} className={`px-4 py-2 rounded-md text-[13px] font-medium transition-all ${isDark ? "bg-white/[0.06] text-zinc-300 hover:bg-white/[0.1]" : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200"}`}>
                 {isBn ? 'বাতিল' : 'Cancel'}
               </button>
-              <button onClick={handleDelete} className="px-4 py-2 rounded-md text-[13px] font-medium transition-all bg-red-600 text-white hover:bg-red-700">
+              <button onClick={handleDelete} disabled={deleteRegistrationMutation.isPending} className="px-4 py-2 rounded-md text-[13px] font-medium transition-all bg-red-600 text-white hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed">
                 {isBn ? 'মুছুন' : 'Delete'}
               </button>
             </div>

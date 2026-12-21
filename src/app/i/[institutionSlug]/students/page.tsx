@@ -216,10 +216,15 @@ export default function InstitutionStudentsPage() {
 
   const handleDelete = async () => {
     if (!deletingStudent) return;
-    await deleteStudentMutation.mutateAsync(deletingStudent.id);
-    toast("success", isBn ? "শিক্ষার্থী মুছে ফেলা হয়েছে" : "Student deleted");
-    setDeletingStudent(null);
-    setRefreshKey(k => k + 1);
+    try {
+      await deleteStudentMutation.mutateAsync(deletingStudent.id);
+      toast("success", isBn ? "শিক্ষার্থী মুছে ফেলা হয়েছে" : "Student deleted");
+      setDeletingStudent(null);
+      setRefreshKey(k => k + 1);
+    } catch (err: any) {
+      console.error("Delete student failed:", err);
+      toast("error", isBn ? "শিক্ষার্থী মুছে ফেলা যায়নি। আবার চেষ্টা করুন।" : "Failed to delete student. Please try again.");
+    }
   };
 
   if (!mounted) return <StudentsSkeleton isDark={isDark} />;
@@ -579,7 +584,7 @@ export default function InstitutionStudentsPage() {
                 <button onClick={() => setDeletingStudent(null)} className={`px-4 py-2 rounded-md text-[13px] font-medium transition-all ${isDark ? "bg-white/[0.06] text-zinc-300 hover:bg-white/[0.1]" : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200"}`}>
                   {isBn ? 'বাতিল' : 'Cancel'}
                 </button>
-                <button onClick={handleDelete} className="px-4 py-2 rounded-md text-[13px] font-medium transition-all bg-red-600 text-white hover:bg-red-700">
+                <button onClick={handleDelete} disabled={deleteStudentMutation.isPending} className="px-4 py-2 rounded-md text-[13px] font-medium transition-all bg-red-600 text-white hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed">
                   {isBn ? 'মুছুন' : 'Delete'}
                 </button>
               </div>

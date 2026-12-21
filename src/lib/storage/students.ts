@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { Student } from '../types';
 import { createClient } from '@/lib/supabase/client';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { fetchCurrentSession } from './sessions';
 
 const SUPABASE_TABLE = 'students';
@@ -281,33 +281,53 @@ export async function updateStudent(id: string, data: Partial<Student>): Promise
   return mapStudent(result);
 }
 
+/** Invalidates every cached query that displays or counts student records. */
+export function invalidateStudentRelatedQueries(qc: QueryClient): void {
+  qc.invalidateQueries({ queryKey: ['students'] });
+  qc.invalidateQueries({ queryKey: ['registrations'] });
+  qc.invalidateQueries({ queryKey: ['registration-class-names'] });
+  qc.invalidateQueries({ queryKey: ['payments'] });
+  qc.invalidateQueries({ queryKey: ['admit_cards'] });
+  qc.invalidateQueries({ queryKey: ['admit-cards'] });
+  qc.invalidateQueries({ queryKey: ['marks'] });
+  qc.invalidateQueries({ queryKey: ['results'] });
+  qc.invalidateQueries({ queryKey: ['certificates'] });
+  qc.invalidateQueries({ queryKey: ['dashboard'] });
+  qc.invalidateQueries({ queryKey: ['institutions'] });
+}
+
 export async function deleteStudent(id: string): Promise<boolean> {
   const supabase = createClient();
-  
-  // First, get the student to find the photo URL for cleanup
-  const { data: student } = await supabase.from(SUPABASE_TABLE).select('photo_url').eq('id', id).single();
-  
-  // Delete all related data (RLS may block some, but ON DELETE CASCADE handles the rest at DB level)
-  // Delete registrations first (they reference student_id)
+
+  // Read photo URL and registration IDs before removing parent rows
+  const [{ data: student }, { data: regs }] = await Promise.all([
+    supabase.from(SUPABASE_TABLE).select('photo_url').eq('id', id).maybeSingle(),
+    supabase.from('registrations').select('id').eq('student_id', id),
+  ]);
+  const regIds = (regs || []).map((r: { id: string }) => r.id).filter(Boolean);
+
+  // Delete child records BEFORE registrations/students so RLS policies that
+  // verify ownership through registrations (marks, admit_cards) still pass,
+  // and payments with ON DELETE SET NULL on registration_id are not orphaned.
+  await Promise.all([
+    supabase.from('marks').delete().eq('student_id', id),
+    supabase.from('admit_cards').delete().eq('student_id', id),
+    supabase.from('results').delete().eq('student_id', id),
+    supabase.from('certificates').delete().eq('student_id', id),
+    supabase.from('payments').delete().eq('student_id', id),
+    ...(regIds.length > 0 ? [supabase.from('payments').delete().in('registration_id', regIds)] : []),
+  ]);
+
   await supabase.from('registrations').delete().eq('student_id', id);
-  // Delete marks
-  await supabase.from('marks').delete().eq('student_id', id);
-  // Delete results  
-  await supabase.from('results').delete().eq('student_id', id);
-  // Delete certificates
-  await supabase.from('certificates').delete().eq('student_id', id);
-  // Delete admit cards
-  await supabase.from('admit_cards').delete().eq('student_id', id);
-  // Delete payments referencing this student
-  await supabase.from('payments').delete().eq('student_id', id);
-  
-  // Delete the student record
+
   const { error } = await supabase.from(SUPABASE_TABLE).delete().eq('id', id);
-  
+  if (error) throw error;
+
+  invalidateStudentPhotoCache(id);
+
   // Try to delete the student photo from storage if it exists
   if (student?.photo_url) {
     try {
-      // Extract file path from the URL
       const urlParts = student.photo_url.split('/');
       const bucketIndex = urlParts.findIndex((p: string) => p === 'student-photos' || p === 'students');
       if (bucketIndex !== -1) {
@@ -318,8 +338,8 @@ export async function deleteStudent(id: string): Promise<boolean> {
       // Ignore storage errors - photo cleanup is best-effort
     }
   }
-  
-  return !error;
+
+  return true;
 }
 
 /**
@@ -879,14 +899,7 @@ export function useDeleteStudent() {
     onSuccess: (_result, id) => {
       invalidateStudentPhotoCache(id);
       // Invalidate ALL related queries so deleted student data disappears everywhere
-      qc.invalidateQueries({ queryKey: ['students'] });
-      qc.invalidateQueries({ queryKey: ['registrations'] });
-      qc.invalidateQueries({ queryKey: ['payments'] });
-      qc.invalidateQueries({ queryKey: ['admit_cards'] });
-      qc.invalidateQueries({ queryKey: ['admit-cards'] });
-      qc.invalidateQueries({ queryKey: ['marks'] });
-      qc.invalidateQueries({ queryKey: ['results'] });
-      qc.invalidateQueries({ queryKey: ['certificates'] });
+      invalidateStudentRelatedQueries(qc);
     },
   });
 }
