@@ -14,6 +14,7 @@ import {
   type CardView,
 } from "@/components/admit-card/admit-card-template";
 import { waitForFonts } from "@/lib/pdf/admit-card-pdf";
+import { formatTimeRange12h } from "@/lib/utils/helpers";
 
 const PX_PER_MM = 96 / 25.4;
 const PAGE_W_MM = ADMIT_CARD_W_MM; // 210
@@ -353,10 +354,7 @@ function measureCardLayout(
   for (const [a, b] of subjectRows) {
     const linesFor = (s?: CardSubject) => {
       if (!s) return [""];
-      const time =
-        s.startTime && s.endTime
-          ? `${s.startTime}–${s.endTime}`
-          : s.startTime || s.endTime || "";
+      const time = formatTimeRange12h(s.startTime, s.endTime);
       ctx.font = fontStr(400, 9);
       const timeW = time ? ctx.measureText(time).width + 8 : 0;
       return wrapText(ctx, s.name, pairCellW - codeW - 16 - timeW, fontStr(400, 10));
@@ -721,10 +719,7 @@ export async function renderCardOnCanvas(
           ctx.fillText(sub.code, cxCell + codeW / 2, sy + rowH / 2);
 
           // Time (right)
-          const time =
-            sub.startTime && sub.endTime
-              ? `${sub.startTime}–${sub.endTime}`
-              : sub.startTime || sub.endTime || "";
+          const time = formatTimeRange12h(sub.startTime, sub.endTime);
           if (time) {
             ctx.fillStyle = MUTE;
             ctx.font = fontStr(400, 9);

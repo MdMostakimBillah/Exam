@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useBranding, BRANDING_DEFAULTS, BrandingSettings } from "@/lib/storage/branding";
 import { DEFAULT_INSTRUCTIONS } from "@/lib/storage/admit-cards";
+import { formatTimeRange12h } from "@/lib/utils/helpers";
 
 /**
  * Admit card — National-University-style PORTRAIT A4 (2026 redesign).
@@ -415,10 +416,7 @@ function SubjectRow({
 }) {
   const pad = dense ? "2px 6px" : "2.5px 7px";
   const cellFor = (s?: CardSubject, right?: boolean) => {
-    const time =
-      s?.startTime && s?.endTime
-        ? `${s.startTime}–${s.endTime}`
-        : s?.startTime || s?.endTime || "";
+    const time = formatTimeRange12h(s?.startTime, s?.endTime);
     return (
       <React.Fragment>
         {/* code */}

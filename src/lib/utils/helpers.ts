@@ -188,3 +188,32 @@ export async function compressImageToWebP(
     URL.revokeObjectURL(url);
   }
 }
+
+/**
+ * Formats a 24-hour time string (e.g., "14:00" or "09:30") into 12-hour
+ * AM/PM format (e.g., "2:00 PM" or "9:30 AM").
+ */
+export function formatTime12h(time?: string): string {
+  const raw = (time || '').trim();
+  if (!raw) return '';
+  if (/\b(am|pm)\b/i.test(raw)) return raw;
+  const match = raw.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  if (!match) return raw;
+  const hour24 = parseInt(match[1], 10);
+  const minute = parseInt(match[2], 10);
+  if (hour24 < 0 || hour24 > 23 || minute < 0 || minute > 59) return raw;
+  const period = hour24 >= 12 ? 'PM' : 'AM';
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return `${hour12}:${match[2]} ${period}`;
+}
+
+/**
+ * Formats a start/end time pair into a 12-hour AM/PM range
+ * (e.g., "2:00 PM–4:30 PM").
+ */
+export function formatTimeRange12h(startTime?: string, endTime?: string): string {
+  const start = formatTime12h(startTime);
+  const end = formatTime12h(endTime);
+  if (start && end) return `${start}–${end}`;
+  return start || end;
+}

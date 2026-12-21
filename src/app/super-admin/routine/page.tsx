@@ -7,7 +7,7 @@ import { Modal, ModalFooter } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
 import { useTheme } from "@/contexts/theme-context";
 import { useLang } from "@/contexts/language-context";
-import { cn } from "@/lib/utils/helpers";
+import { cn, formatTimeRange12h } from "@/lib/utils/helpers";
 import { useCurrentSession } from "@/lib/storage/sessions";
 import { useExams, useUpdateExam } from "@/lib/storage/exams";
 import { useClasses } from "@/lib/storage/classes";
@@ -1157,7 +1157,7 @@ export default function RoutinePage() {
                             </span>
                             <span className={`shrink-0 font-mono ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>
                               {r.startTime || r.endTime
-                                ? `${r.startTime || "—"}${r.startTime && r.endTime ? "–" : ""}${r.endTime || ""}`
+                                ? formatTimeRange12h(r.startTime, r.endTime)
                                 : "—"}
                             </span>
                           </div>
