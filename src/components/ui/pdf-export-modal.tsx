@@ -1,10 +1,10 @@
 "use client";
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo, useEffect, useRef } from "react";
 import { X, FileDown, Eye, LayoutTemplate, RotateCcw, Check, Loader2 } from "lucide-react";
 import { useTheme } from "@/contexts/theme-context";
 import { useLang } from "@/contexts/language-context";
 import { useBranding, BRANDING_DEFAULTS } from "@/lib/storage/branding";
-import { accentPalette, PDF_CENTER_KEYS } from "@/lib/utils/generate-pdf";
+import { accentPalette, isPdfCenteredKey } from "@/lib/utils/generate-pdf";
 
 export interface PdfColumn {
   header: string;
@@ -16,6 +16,7 @@ interface PdfExportModalProps {
   open: boolean;
   onClose: () => void;
   title: string;
+  subtitle?: string;
   columns: PdfColumn[];
   data: Record<string, string | number>[];
   companyName?: string;
@@ -30,12 +31,15 @@ interface PdfExportModalProps {
   imageHeader?: string;
   /** Whether data (e.g. photos) is currently loading. Disables download until ready. */
   loading?: boolean;
+  /** Treat the last row of `data` as a summary / Grand Total row. */
+  hasSummaryRow?: boolean;
 }
 
 export function PdfExportModal({
   open,
   onClose,
   title: defaultTitle,
+  subtitle,
   columns: allColumns,
   data,
   companyName,
@@ -45,6 +49,7 @@ export function PdfExportModal({
   imageKey,
   imageHeader,
   loading = false,
+  hasSummaryRow = false,
 }: PdfExportModalProps) {
   const { theme } = useTheme();
   const { lang } = useLang();
@@ -70,6 +75,33 @@ export function PdfExportModal({
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(
     () => new Set(allColumns.filter((c) => c.visible !== false).map((c) => c.key))
   );
+
+  useEffect(() => {
+    setTitle(defaultTitle);
+  }, [defaultTitle]);
+
+  const allColumnSignature = useMemo(
+    () => allColumns.map((c) => `${c.key}:${c.visible !== false ? "1" : "0"}`).join("|"),
+    [allColumns]
+  );
+  const prevColumnKeysRef = useRef<Set<string>>(new Set(allColumns.map((c) => c.key)));
+
+  useEffect(() => {
+    const currentKeys = new Set(allColumns.map((c) => c.key));
+    setSelectedKeys((prev) => {
+      const next = new Set<string>();
+      for (const k of prev) {
+        if (currentKeys.has(k)) next.add(k);
+      }
+      for (const col of allColumns) {
+        if (!prevColumnKeysRef.current.has(col.key) && col.visible !== false) {
+          next.add(col.key);
+        }
+      }
+      return next;
+    });
+    prevColumnKeysRef.current = currentKeys;
+  }, [allColumnSignature, allColumns]);
 
   // Photo option is enabled whenever imageKey is provided for the dataset.
   const photosAvailable = useMemo(() => {
@@ -103,6 +135,7 @@ export function PdfExportModal({
     const { generatePdf } = await import("@/lib/utils/generate-pdf");
     generatePdf({
       title,
+      subtitle,
       columns: activeColumns.map((c) => ({ header: c.header, key: c.key })),
       data,
       orientation,
@@ -115,10 +148,11 @@ export function PdfExportModal({
       watermarkText: branding?.brandShort || undefined,
       imageKey: withPhotos && photosAvailable ? imageKey : undefined,
       imageHeader: imageHeader || (isBn ? 'ছবি' : 'Photo'),
+      hasSummaryRow,
     });
     onClose();
-  }, [title, activeColumns, data, orientation, resolvedCompany, resolvedSubtitle, resolvedLogo, resolvedLogoText, onClose,
-      pal.hex, withPhotos, photosAvailable, imageKey, imageHeader, isBn,
+  }, [title, subtitle, activeColumns, data, orientation, resolvedCompany, resolvedSubtitle, resolvedLogo, resolvedLogoText, onClose,
+      pal.hex, withPhotos, photosAvailable, imageKey, imageHeader, isBn, hasSummaryRow,
       branding?.brandWatermark, branding?.brandShort]);
 
   if (!open) return null;
@@ -290,6 +324,7 @@ export function PdfExportModal({
             <div className={`rounded-md border ${border} bg-white p-4 shadow-sm`}>
               <PdfPreview
                 title={title}
+                subtitle={subtitle}
                 columns={activeColumns}
                 data={data}
                 orientation={orientation}
@@ -300,6 +335,7 @@ export function PdfExportModal({
                 pal={pal}
                 imageKey={withPhotos && photosAvailable ? imageKey : undefined}
                 imageHeader={imageHeader || (isBn ? 'ছবি' : 'Photo')}
+                hasSummaryRow={hasSummaryRow}
               />
             </div>
           </div>
@@ -336,6 +372,7 @@ export function PdfExportModal({
 
 function PdfPreview({
   title,
+  subtitle,
   columns,
   data,
   orientation,
@@ -346,8 +383,10 @@ function PdfPreview({
   pal,
   imageKey,
   imageHeader,
+  hasSummaryRow = false,
 }: {
   title: string;
+  subtitle?: string;
   columns: PdfColumn[];
   data: Record<string, string | number>[];
   orientation: "portrait" | "landscape";
@@ -358,12 +397,24 @@ function PdfPreview({
   pal: ReturnType<typeof accentPalette>;
   imageKey?: string;
   imageHeader?: string;
+  hasSummaryRow?: boolean;
 }) {
   const company = companyName || "Bangladesh Madrasah Association";
   // Subtitle is optional — English documents print the single English line.
   const companySub = companySubtitle || "";
   const now = new Date();
   const dateStr = now.toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" });
+  const totalRecords = hasSummaryRow ? Math.max(0, data.length - 1) : data.length;
+  const previewRows = useMemo(() => {
+    if (data.length <= 8) return data.map((row, idx) => ({ row, idx }));
+    if (hasSummaryRow) {
+      return [
+        ...data.slice(0, 7).map((row, idx) => ({ row, idx })),
+        { row: data[data.length - 1], idx: data.length - 1 },
+      ];
+    }
+    return data.slice(0, 8).map((row, idx) => ({ row, idx }));
+  }, [data, hasSummaryRow]);
 
   return (
     <div className="text-[8px] select-none">
@@ -389,7 +440,7 @@ function PdfPreview({
         </div>
         <div className="text-right text-[7px] text-zinc-500 leading-tight shrink-0">
           <div>Printed: {dateStr}</div>
-          <div>Total: {data.length} records</div>
+          <div>Total: {totalRecords} records</div>
           <div>A4 · {orientation}</div>
         </div>
       </div>
@@ -397,6 +448,7 @@ function PdfPreview({
       {/* Title */}
       <div className="text-center py-2 border-b-2" style={{ borderColor: pal.hex }}>
         <div className="text-[10px] font-bold text-gray-800">{title.toUpperCase()}</div>
+        {subtitle ? <div className="text-[7px] text-gray-500 mt-0.5">{subtitle}</div> : null}
       </div>
 
       {/* Table */}
@@ -417,9 +469,17 @@ function PdfPreview({
           </tr>
         </thead>
         <tbody>
-          {data.slice(0, 8).map((row, idx) => (
-            <tr key={idx} style={{ backgroundColor: idx % 2 === 0 ? pal.tint : "#ffffff" }}>
-              <td className="px-2 py-1.5 text-center align-middle border" style={{ borderColor: pal.light }}>{idx + 1}</td>
+          {previewRows.map(({ row, idx }) => {
+            const isSummary = hasSummaryRow && idx === data.length - 1;
+            return (
+            <tr
+              key={idx}
+              className={isSummary ? "font-bold" : ""}
+              style={{ backgroundColor: idx % 2 === 0 ? pal.tint : "#ffffff" }}
+            >
+              <td className="px-2 py-1.5 text-center align-middle border" style={{ borderColor: pal.light }}>
+                {isSummary ? "" : idx + 1}
+              </td>
               {imageKey && (
                 <td className="px-1 py-1 text-center align-middle border" style={{ borderColor: pal.light }}>
                   {String(row[imageKey] ?? "") ? (
@@ -436,7 +496,7 @@ function PdfPreview({
                 <td
                   key={col.key}
                   className={`px-2 py-1.5 border text-gray-700 align-middle ${
-                    PDF_CENTER_KEYS.has(col.key) ? "text-center" : "text-left"
+                    isPdfCenteredKey(col.key) ? "text-center" : "text-left"
                   }`}
                   style={{ borderColor: pal.light }}
                 >
@@ -444,7 +504,8 @@ function PdfPreview({
                 </td>
               ))}
             </tr>
-          ))}
+            );
+          })}
         </tbody>
       </table>
 

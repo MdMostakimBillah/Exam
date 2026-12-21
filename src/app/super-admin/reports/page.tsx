@@ -12,8 +12,10 @@ import { useResults } from "@/lib/storage/results";
 import { useClasses } from "@/lib/storage/classes";
 import { useCurrentSession } from "@/lib/storage/sessions";
 import { useRegistrationClassCounts, normalizeRegistrationStatus } from "@/lib/storage/registrations";
+import { useBranding, BRANDING_DEFAULTS } from "@/lib/storage/branding";
+import { accentPalette } from "@/lib/utils/generate-pdf";
 import { downloadExcel, type ExcelColumn } from "@/lib/utils/export-excel";
-import { BarChart3, Users, Building2, Trophy, Search, Download, FileDown, GraduationCap } from "lucide-react";
+import { BarChart3, Users, Building2, Trophy, Search, Download, FileDown, GraduationCap, Eye, Loader2 } from "lucide-react";
 import { useTheme } from "@/contexts/theme-context";
 import { useLang } from "@/contexts/language-context";
 import { LoadingBar } from "@/components/ui/loading-bar";
@@ -30,11 +32,13 @@ export default function ReportsPage() {
   const [instSearch, setInstSearch] = useState("");
   const [onlyWithApps, setOnlyWithApps] = useState(false);
   const [showPdfModal, setShowPdfModal] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
 
   useEffect(() => { setMounted(true); }, []);
 
   const { data: currentSession } = useCurrentSession();
   const sessionId = currentSession?.id;
+  const { data: branding } = useBranding();
   const { data: exams = [], isFetching: examsFetching } = useExams(sessionId);
   const { data: students = [] } = useStudents(sessionId);
   const { data: institutions = [] } = useInstitutions();
@@ -182,16 +186,14 @@ export default function ReportsPage() {
   };
 
   const pdfColumns: PdfColumn[] = useMemo(() => [
-    { header: isBn ? 'ক্রমিক' : 'SN', key: 'sn' },
     { header: isBn ? 'প্রতিষ্ঠান' : 'Institution', key: 'institution' },
     ...classColumns.map((c) => ({ header: c, key: `cls_${c}` })),
     { header: isBn ? 'মোট' : 'Total', key: 'total' },
   ], [isBn, classColumns]);
 
   const pdfData = useMemo(() => {
-    const rows = instClassMatrix.rows.map((row, idx) => {
+    const rows = instClassMatrix.rows.map((row) => {
       const record: Record<string, string | number> = {
-        sn: String(idx + 1),
         institution: row.displayName,
         total: row.total,
       };
@@ -202,7 +204,6 @@ export default function ReportsPage() {
     });
     if (rows.length > 0) {
       const totalRecord: Record<string, string | number> = {
-        sn: '',
         institution: isBn ? 'সর্বমোট' : 'Grand Total',
         total: instClassMatrix.grandTotal,
       };
@@ -213,6 +214,54 @@ export default function ReportsPage() {
     }
     return rows;
   }, [instClassMatrix, classColumns, isBn]);
+
+  const pdfTitle = isBn ? 'প্রতিষ্ঠান ও শ্রেণীভিত্তিক আবেদন' : 'Institution Class-wise Applications';
+
+  const pdfSubtitle = useMemo(() => {
+    const parts: string[] = [];
+    if (currentSession?.name) {
+      parts.push(isBn ? `সেশন: ${currentSession.name}` : `Session: ${currentSession.name}`);
+    }
+    const selectedExamName = examFilter ? exams.find((e) => e.id === examFilter)?.name : undefined;
+    parts.push(
+      isBn
+        ? `পরীক্ষা: ${selectedExamName || 'সব পরীক্ষা'}`
+        : `Exam: ${selectedExamName || 'All Exams'}`
+    );
+    if (statusFilter) {
+      parts.push(isBn ? `স্ট্যাটাস: ${statusFilter}` : `Status: ${statusFilter}`);
+    }
+    return parts.join('  |  ');
+  }, [currentSession?.name, examFilter, exams, statusFilter, isBn]);
+
+  const handleDownloadOnePdf = async () => {
+    if (instClassMatrix.rows.length === 0 || downloadingPdf) return;
+    setDownloadingPdf(true);
+    try {
+      const brand = { ...BRANDING_DEFAULTS, ...(branding ?? {}) };
+      const pal = accentPalette((branding?.accentColor || "").trim());
+      const companyName = (isBn ? (brand.brandNameBn || brand.brandName) : (brand.brandName || brand.brandNameBn)) || "Bangladesh Madrasah Association";
+      const companySubtitle = isBn ? (brand.brandName || "Bangladesh Madrasah Association") : (brand.brandNameBn || "বাংলাদেশ মাদ্রাসা এসোসিয়েশন");
+      const { generatePdf } = await import("@/lib/utils/generate-pdf");
+      await generatePdf({
+        title: pdfTitle,
+        subtitle: pdfSubtitle,
+        columns: pdfColumns.map((c) => ({ header: c.header, key: c.key })),
+        data: pdfData,
+        orientation: "landscape",
+        companyName,
+        companySubtitle,
+        logo: brand.brandLogo || "",
+        logoText: brand.brandShort || "BMA",
+        accent: pal.hex,
+        watermark: branding?.brandWatermark || undefined,
+        watermarkText: branding?.brandShort || undefined,
+        hasSummaryRow: instClassMatrix.rows.length > 0,
+      });
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
 
   if (!mounted) return <ReportsSkeleton isDark={isDark} />;
 
@@ -275,7 +324,7 @@ export default function ReportsPage() {
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <button
                 onClick={handleExportExcel}
                 disabled={instClassMatrix.rows.length === 0}
@@ -286,9 +335,17 @@ export default function ReportsPage() {
               <button
                 onClick={() => setShowPdfModal(true)}
                 disabled={instClassMatrix.rows.length === 0}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${isDark ? "bg-white/[0.06] text-zinc-300 hover:text-white hover:bg-white/[0.1]" : "bg-zinc-100 text-zinc-700 hover:text-zinc-900 hover:bg-zinc-200"}`}
+              >
+                <Eye className="h-3.5 w-3.5" /> {isBn ? 'পিডিএফ প্রিভিউ' : 'PDF Preview'}
+              </button>
+              <button
+                onClick={handleDownloadOnePdf}
+                disabled={instClassMatrix.rows.length === 0 || downloadingPdf}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-medium bg-brand-accent text-brand-accent-fg hover:opacity-90 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
               >
-                <FileDown className="h-3.5 w-3.5" /> {isBn ? 'পিডিএফ' : 'PDF'}
+                {downloadingPdf ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />}
+                {isBn ? 'ডাউনলোড পিডিএফ' : 'Download PDF'}
               </button>
             </div>
           </div>
@@ -501,9 +558,11 @@ export default function ReportsPage() {
       <PdfExportModal
         open={showPdfModal}
         onClose={() => setShowPdfModal(false)}
-        title={isBn ? 'প্রতিষ্ঠান ও শ্রেণীভিত্তিক আবেদন' : 'Institution Class-wise Applications'}
+        title={pdfTitle}
+        subtitle={pdfSubtitle}
         columns={pdfColumns}
         data={pdfData}
+        hasSummaryRow={instClassMatrix.rows.length > 0}
       />
     </div>
   );

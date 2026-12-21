@@ -26,6 +26,8 @@ export interface GeneratePdfOptions {
   imageKey?: string;
   /** Header label for the photo column. */
   imageHeader?: string;
+  /** Treat the last row of `data` as a summary / Grand Total row (blank #, bold text). */
+  hasSummaryRow?: boolean;
 }
 
 const DEFAULT_ACCENT = "#9333ea";
@@ -54,6 +56,10 @@ export const PDF_CENTER_KEYS = new Set<string>([
   "grade",
   "total",
 ]);
+
+export function isPdfCenteredKey(key: string): boolean {
+  return PDF_CENTER_KEYS.has(key) || key.startsWith("cls_");
+}
 
 type Rgb = [number, number, number];
 
@@ -602,6 +608,7 @@ export async function generatePdf(options: GeneratePdfOptions) {
     watermarkText,
     imageKey,
     imageHeader = "Photo",
+    hasSummaryRow = false,
   } = options;
 
   const doc = new jsPDF({ orientation, unit: "mm", format: "a4" });
@@ -692,7 +699,8 @@ export async function generatePdf(options: GeneratePdfOptions) {
   doc.setFontSize(7.5);
   doc.setTextColor(...textMuted);
   doc.text(`Printed: ${dateStr}`, pageWidth - 14, startY + 3.5, { align: "right" });
-  doc.text(`Total: ${data.length} records`, pageWidth - 14, startY + 7.5, { align: "right" });
+  const recordCount = hasSummaryRow ? Math.max(0, data.length - 1) : data.length;
+  doc.text(`Total: ${recordCount} records`, pageWidth - 14, startY + 7.5, { align: "right" });
   doc.text(`A4 · ${orientation}`, pageWidth - 14, startY + 11.5, { align: "right" });
 
   // Subtle neutral divider line under header
@@ -774,8 +782,9 @@ export async function generatePdf(options: GeneratePdfOptions) {
 
   const tableHeaders = columns.map((c) => c.header.toUpperCase());
   const tableData = data.map((row, idx) => {
+    const isSummary = hasSummaryRow && idx === data.length - 1;
     return [
-      String(idx + 1),
+      isSummary ? "" : String(idx + 1),
       ...(withImage ? [""] : []),
       ...columns.map((c) => String(row[c.key] ?? "")),
     ];
@@ -793,7 +802,7 @@ export async function generatePdf(options: GeneratePdfOptions) {
   const firstDataCol = withImage ? 2 : 1;
   columns.forEach((c, i) => {
     columnStyles[firstDataCol + i] = {
-      halign: PDF_CENTER_KEYS.has(c.key) ? "center" : "left",
+      halign: isPdfCenteredKey(c.key) ? "center" : "left",
       valign: "middle",
     };
   });
@@ -860,6 +869,11 @@ export async function generatePdf(options: GeneratePdfOptions) {
     // Every new page: seal watermark first, then head/body rows paint over it.
     willDrawPage: (data: any) => {
       if (data.pageNumber > 1) drawWatermark(doc, pageWidth, pageHeight, wmImg, wmText);
+    },
+    didParseCell: (hookData: any) => {
+      if (hasSummaryRow && hookData.section === "body" && hookData.row.index === tableData.length - 1) {
+        hookData.cell.styles.fontStyle = "bold";
+      }
     },
     willDrawCell: (hookData: any) => {
       const cellText = Array.isArray(hookData.cell.text)
