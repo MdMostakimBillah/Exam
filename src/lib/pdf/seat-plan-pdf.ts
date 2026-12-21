@@ -28,6 +28,7 @@ export interface SeatPlanPdfOptions {
   className: string;
   sessionName?: string;
   genderFilter?: string; // e.g. "MALE", "FEMALE", or "" for All
+  institutionFilter?: string; // institution display name when filtered
   companyName?: string;
   companySubtitle?: string;
   logo?: string;
@@ -258,6 +259,7 @@ export async function exportSeatPlanPdf(options: SeatPlanPdfOptions): Promise<vo
     className,
     sessionName,
     genderFilter = "",
+    institutionFilter = "",
     companyName = "Bangladesh Madrasah Association",
     companySubtitle = "",
     logo,
@@ -392,7 +394,8 @@ export async function exportSeatPlanPdf(options: SeatPlanPdfOptions): Promise<vo
     });
 
     const gLabel = genderFilter ? genderBadgeText(genderFilter, isBn) : isBn ? "সকল শিক্ষার্থী" : "All Students";
-    const subMeta = `${isBn ? "শ্রেণী:" : "Class:"} ${className} · ${isBn ? "লিঙ্গ:" : "Gender:"} ${gLabel}${sessionName ? ` · ${sessionName}` : ""}`;
+    const instLabel = institutionFilter ? ` · ${institutionFilter}` : "";
+    const subMeta = `${isBn ? "শ্রেণী:" : "Class:"} ${className} · ${isBn ? "লিঙ্গ:" : "Gender:"} ${gLabel}${instLabel}${sessionName ? ` · ${sessionName}` : ""}`;
     drawPdfText(doc, subMeta, rightMargin, 13.5, {
       fontSize: 7,
       fontStyle: "normal",
@@ -581,7 +584,10 @@ export async function exportSeatPlanPdf(options: SeatPlanPdfOptions): Promise<vo
 
   // Save PDF
   const cleanClass = className.replace(/[^a-zA-Z0-9_\u0980-\u09FF]/g, "_");
+  const cleanInst = institutionFilter
+    ? `_${institutionFilter.replace(/[^a-zA-Z0-9_\u0980-\u09FF]/g, "_").slice(0, 40)}`
+    : "";
   const cleanGender = genderFilter ? `_${genderFilter}` : "";
-  const filename = `SeatPlan_${cleanClass}${cleanGender}.pdf`;
+  const filename = `SeatPlan_${cleanClass}${cleanInst}${cleanGender}.pdf`;
   doc.save(filename);
 }

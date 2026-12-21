@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useEffect } from "react";
 import { X, FileDown, Loader2, Users, AlertCircle, CheckCircle2, ShieldAlert, ChevronLeft, ChevronRight } from "lucide-react";
+import { Select } from "@/components/ui/select";
 import { useTheme } from "@/contexts/theme-context";
 import { useLang } from "@/contexts/language-context";
 import { useToast } from "@/components/ui/toast";
@@ -19,6 +20,7 @@ interface SeatPlanModalProps {
   firstReg: Map<string, { registrationNumber?: string; createdAt?: string } | Registration>;
   institutionMap: Map<string, string>;
   initialGender?: string;
+  initialInstitution?: string;
 }
 
 function genderText(g: string | undefined, isBn: boolean): string {
@@ -66,6 +68,7 @@ export function SeatPlanModal({
   firstReg,
   institutionMap,
   initialGender = "",
+  initialInstitution = "",
 }: SeatPlanModalProps) {
   const { theme } = useTheme();
   const { lang } = useLang();
@@ -77,13 +80,56 @@ export function SeatPlanModal({
   const brand = useMemo(() => ({ ...BRANDING_DEFAULTS, ...(branding ?? {}) }), [branding]);
 
   const [selectedGender, setSelectedGender] = useState<string>(initialGender);
+  const [selectedInstitution, setSelectedInstitution] = useState<string>(initialInstitution);
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [previewPage, setPreviewPage] = useState<number>(1);
 
   useEffect(() => {
     setSelectedGender(initialGender);
+    setSelectedInstitution(initialInstitution);
     setPreviewPage(1);
-  }, [initialGender, open]);
+  }, [initialGender, initialInstitution, open]);
+
+  // Distinct institutions present in this class, sorted alphabetically
+  const institutionOptions = useMemo(() => {
+    const counts = new Map<string, { total: number; withRoll: number }>();
+    let totalRolled = 0;
+    for (const s of students) {
+      const hasRoll = Boolean(s.examRoll && s.examRoll.trim());
+      if (hasRoll) totalRolled++;
+      if (!s.institutionId) continue;
+      const cur = counts.get(s.institutionId) || { total: 0, withRoll: 0 };
+      cur.total++;
+      if (hasRoll) cur.withRoll++;
+      counts.set(s.institutionId, cur);
+    }
+    const items = Array.from(counts.entries())
+      .map(([id, c]) => ({
+        id,
+        name: institutionMap.get(id) || "Unknown",
+        ...c,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    return [
+      {
+        label: isBn
+          ? `সকল প্রতিষ্ঠান (${totalRolled} রোল তৈরি · ${students.length})`
+          : `All Institutions (${totalRolled} with roll · ${students.length})`,
+        value: "",
+      },
+      ...items.map((item) => ({
+        label: isBn
+          ? `${item.name} (${item.withRoll} রোল · ${item.total})`
+          : `${item.name} (${item.withRoll} with roll · ${item.total})`,
+        value: item.id,
+      })),
+    ];
+  }, [students, institutionMap, isBn]);
+
+  const institutionScopedStudents = useMemo(() => {
+    if (!selectedInstitution) return students;
+    return students.filter((s) => s.institutionId === selectedInstitution);
+  }, [students, selectedInstitution]);
 
   // Compute gender options with counts of students who actually have an exam roll
   const genderStats = useMemo(() => {
@@ -93,7 +139,7 @@ export function SeatPlanModal({
     let unassignedWithRoll = 0, unassignedTotal = 0;
     let totalWithRoll = 0;
 
-    for (const s of students) {
+    for (const s of institutionScopedStudents) {
       const up = (s.gender || "").trim().toUpperCase();
       const hasRoll = Boolean(s.examRoll && s.examRoll.trim());
       if (hasRoll) totalWithRoll++;
@@ -114,17 +160,17 @@ export function SeatPlanModal({
     }
 
     return {
-      all: { total: students.length, withRoll: totalWithRoll },
+      all: { total: institutionScopedStudents.length, withRoll: totalWithRoll },
       male: { total: maleTotal, withRoll: maleWithRoll },
       female: { total: femaleTotal, withRoll: femaleWithRoll },
       other: { total: otherTotal, withRoll: otherWithRoll },
       unassigned: { total: unassignedTotal, withRoll: unassignedWithRoll },
     };
-  }, [students]);
+  }, [institutionScopedStudents]);
 
-  // Filter students by selected gender and ensure they have an exam roll
+  // Filter students by selected institution + selected gender
   const targetStudents = useMemo(() => {
-    let filtered = students;
+    let filtered = institutionScopedStudents;
     if (selectedGender) {
       const up = selectedGender.toUpperCase();
       if (up === "UNASSIGNED") {
@@ -136,7 +182,7 @@ export function SeatPlanModal({
       }
     }
     return filtered;
-  }, [students, selectedGender]);
+  }, [institutionScopedStudents, selectedGender]);
 
   // Sort strictly in numerical exam roll order (priority order for fetching & preview)
   const eligibleStudents = useMemo(() => {
@@ -214,6 +260,7 @@ export function SeatPlanModal({
         className,
         sessionName,
         genderFilter: selectedGender,
+        institutionFilter: selectedInstitution ? institutionMap.get(selectedInstitution) : undefined,
         companyName: resolvedCompany,
         companySubtitle: resolvedSubtitle,
         logo: brand.brandLogo || undefined,
@@ -292,10 +339,26 @@ export function SeatPlanModal({
 
         {/* Content Body */}
         <div className="p-6 space-y-5 overflow-y-auto">
-          {/* 1. Gender Filter Selector */}
+          {/* 1. Institution Filter Selector */}
           <div>
             <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${mutedText}`}>
-              {isBn ? "১. লিঙ্গ ফিল্টার নির্বাচন করুন" : "1. Filter by Gender"}
+              {isBn ? "১. প্রতিষ্ঠান নির্বাচন করুন" : "1. Filter by Institution"}
+            </label>
+            <Select
+              options={institutionOptions}
+              value={selectedInstitution}
+              onChange={(e) => {
+                setSelectedInstitution(e.target.value);
+                setPreviewPage(1);
+              }}
+              className={isDark ? "bg-white/[0.04] border-white/[0.08] text-white" : "bg-zinc-50 border-zinc-200 text-zinc-900"}
+            />
+          </div>
+
+          {/* 2. Gender Filter Selector */}
+          <div>
+            <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${mutedText}`}>
+              {isBn ? "২. লিঙ্গ ফিল্টার নির্বাচন করুন" : "2. Filter by Gender"}
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {[

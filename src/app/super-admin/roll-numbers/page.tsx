@@ -88,6 +88,7 @@ export default function RollNumbersPage() {
   const [mounted, setMounted] = useState(false);
   const [selectedClass, setSelectedClass] = useState("");
   const [selectedGender, setSelectedGender] = useState("");
+  const [selectedInstitution, setSelectedInstitution] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(30);
@@ -96,7 +97,7 @@ export default function RollNumbersPage() {
   const [isSeatPlanOpen, setIsSeatPlanOpen] = useState(false);
 
   useEffect(() => { setMounted(true); }, []);
-  useEffect(() => { setPage(1); setSeatPage(1); }, [selectedClass, selectedGender, search, pageSize]);
+  useEffect(() => { setPage(1); setSeatPage(1); }, [selectedClass, selectedGender, selectedInstitution, search, pageSize]);
 
   // ---- Data ----
   const sessionQuery = useCurrentSession();
@@ -124,6 +125,34 @@ export default function RollNumbersPage() {
     () => new Map(institutions.map(i => [i.id, instName(i.name, i.id)])),
     [institutions, instName]
   );
+
+  // Distinct institutions present in the selected class, sorted alphabetically
+  const institutionFilterOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const s of students) {
+      if (!s.institutionId) continue;
+      counts.set(s.institutionId, (counts.get(s.institutionId) || 0) + 1);
+    }
+    const items = Array.from(counts.entries())
+      .map(([id, count]) => ({
+        id,
+        name: institutionMap.get(id) || "Unknown",
+        count,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    return [
+      {
+        label: selectedClass
+          ? `${isBn ? "সকল প্রতিষ্ঠান" : "All Institutions"} (${students.length})`
+          : (isBn ? "সকল প্রতিষ্ঠান" : "All Institutions"),
+        value: "",
+      },
+      ...items.map((item) => ({
+        label: `${item.name} (${item.count})`,
+        value: item.id,
+      })),
+    ];
+  }, [students, institutionMap, selectedClass, isBn]);
 
   // Earliest registration per student — the exact order the generator
   // assigns numbers in (first registered student = first roll number).
@@ -237,6 +266,9 @@ export default function RollNumbersPage() {
   }, [students, firstReg]);
 
   const filtered = useMemo(() => sorted.filter(s => {
+    if (selectedInstitution && s.institutionId !== selectedInstitution) {
+      return false;
+    }
     if (selectedGender) {
       const up = (s.gender || '').trim().toUpperCase();
       if (selectedGender === 'UNASSIGNED') {
@@ -248,11 +280,13 @@ export default function RollNumbersPage() {
     if (!search.trim()) return true;
     const q = search.toLowerCase();
     const reg = firstReg.get(s.id);
+    const instLabel = (institutionMap.get(s.institutionId) || "").toLowerCase();
     return `${s.firstName} ${s.lastName}`.toLowerCase().includes(q)
       || s.studentId.toLowerCase().includes(q)
       || (reg?.registrationNumber || "").toLowerCase().includes(q)
-      || (s.examRoll || "").includes(q);
-  }), [sorted, selectedGender, search, firstReg]);
+      || (s.examRoll || "").includes(q)
+      || instLabel.includes(q);
+  }), [sorted, selectedInstitution, selectedGender, search, firstReg, institutionMap]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(Math.max(1, page), totalPages);
@@ -450,6 +484,7 @@ export default function RollNumbersPage() {
                 onChange={(e) => {
                   setSelectedClass(e.target.value);
                   setSelectedGender("");
+                  setSelectedInstitution("");
                 }}
                 className={inputCls}
               />
@@ -470,6 +505,19 @@ export default function RollNumbersPage() {
                 options={genderOptions}
                 value={selectedGender}
                 onChange={(e) => setSelectedGender(e.target.value)}
+                className={inputCls}
+                disabled={!selectedClass}
+              />
+            </div>
+
+            <div className="w-full md:w-[250px]">
+              <label className={`block text-[11px] mb-1.5 font-medium ${labelCls}`}>
+                {isBn ? 'প্রতিষ্ঠান নির্বাচন' : 'Filter by Institution'}
+              </label>
+              <Select
+                options={institutionFilterOptions}
+                value={selectedInstitution}
+                onChange={(e) => setSelectedInstitution(e.target.value)}
                 className={inputCls}
                 disabled={!selectedClass}
               />
@@ -842,6 +890,7 @@ export default function RollNumbersPage() {
           firstReg={firstReg}
           institutionMap={institutionMap}
           initialGender={selectedGender}
+          initialInstitution={selectedInstitution}
         />
       </div>
     </div>
