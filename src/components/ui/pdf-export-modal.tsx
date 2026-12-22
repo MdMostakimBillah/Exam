@@ -1,6 +1,6 @@
 "use client";
 import { useState, useCallback, useMemo, useEffect, useRef } from "react";
-import { X, FileDown, Eye, LayoutTemplate, RotateCcw, Check, Loader2 } from "lucide-react";
+import { X, FileDown, Eye, LayoutTemplate, RotateCcw, Check, Loader2, Plus } from "lucide-react";
 import { useTheme } from "@/contexts/theme-context";
 import { useLang } from "@/contexts/language-context";
 import { useBranding, BRANDING_DEFAULTS } from "@/lib/storage/branding";
@@ -10,6 +10,12 @@ export interface PdfColumn {
   header: string;
   key: string;
   visible?: boolean;
+}
+
+export interface CustomPdfColumn {
+  key: string;
+  header: string;
+  defaultValue: string;
 }
 
 interface PdfExportModalProps {
@@ -33,6 +39,12 @@ interface PdfExportModalProps {
   loading?: boolean;
   /** Treat the last row of `data` as a summary / Grand Total row. */
   hasSummaryRow?: boolean;
+  /** Optional controlled custom columns list. */
+  customColumns?: CustomPdfColumn[];
+  /** Called when custom columns are added or removed. */
+  onCustomColumnsChange?: (cols: CustomPdfColumn[]) => void;
+  /** Optional custom filename for the downloaded PDF. */
+  fileName?: string;
 }
 
 export function PdfExportModal({
@@ -50,6 +62,9 @@ export function PdfExportModal({
   imageHeader,
   loading = false,
   hasSummaryRow = false,
+  customColumns: controlledCustomColumns,
+  onCustomColumnsChange,
+  fileName,
 }: PdfExportModalProps) {
   const { theme } = useTheme();
   const { lang } = useLang();
@@ -72,8 +87,31 @@ export function PdfExportModal({
   const [title, setTitle] = useState(defaultTitle);
   const [orientation, setOrientation] = useState<"portrait" | "landscape">("landscape");
   const [withPhotos, setWithPhotos] = useState(true);
+  const [internalCustomColumns, setInternalCustomColumns] = useState<CustomPdfColumn[]>([]);
+  const [newColHeader, setNewColHeader] = useState("");
+  const [newColDefault, setNewColDefault] = useState("");
+  const customColSeq = useRef(1);
+
+  const customColumns = controlledCustomColumns ?? internalCustomColumns;
+  const setCustomColumns = useCallback(
+    (updater: CustomPdfColumn[] | ((prev: CustomPdfColumn[]) => CustomPdfColumn[])) => {
+      const next = typeof updater === "function" ? updater(customColumns) : updater;
+      if (onCustomColumnsChange) onCustomColumnsChange(next);
+      else setInternalCustomColumns(next);
+    },
+    [customColumns, onCustomColumnsChange]
+  );
+
+  const mergedColumns = useMemo<PdfColumn[]>(
+    () => [
+      ...allColumns,
+      ...customColumns.map((c) => ({ header: c.header, key: c.key, visible: true })),
+    ],
+    [allColumns, customColumns]
+  );
+
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(
-    () => new Set(allColumns.filter((c) => c.visible !== false).map((c) => c.key))
+    () => new Set(mergedColumns.filter((c) => c.visible !== false).map((c) => c.key))
   );
 
   useEffect(() => {
@@ -81,19 +119,19 @@ export function PdfExportModal({
   }, [defaultTitle]);
 
   const allColumnSignature = useMemo(
-    () => allColumns.map((c) => `${c.key}:${c.visible !== false ? "1" : "0"}`).join("|"),
-    [allColumns]
+    () => mergedColumns.map((c) => `${c.key}:${c.visible !== false ? "1" : "0"}`).join("|"),
+    [mergedColumns]
   );
-  const prevColumnKeysRef = useRef<Set<string>>(new Set(allColumns.map((c) => c.key)));
+  const prevColumnKeysRef = useRef<Set<string>>(new Set(mergedColumns.map((c) => c.key)));
 
   useEffect(() => {
-    const currentKeys = new Set(allColumns.map((c) => c.key));
+    const currentKeys = new Set(mergedColumns.map((c) => c.key));
     setSelectedKeys((prev) => {
       const next = new Set<string>();
       for (const k of prev) {
         if (currentKeys.has(k)) next.add(k);
       }
-      for (const col of allColumns) {
+      for (const col of mergedColumns) {
         if (!prevColumnKeysRef.current.has(col.key) && col.visible !== false) {
           next.add(col.key);
         }
@@ -101,7 +139,34 @@ export function PdfExportModal({
       return next;
     });
     prevColumnKeysRef.current = currentKeys;
-  }, [allColumnSignature, allColumns]);
+  }, [allColumnSignature, mergedColumns]);
+
+  const handleAddCustomColumn = useCallback(() => {
+    const header = newColHeader.trim();
+    if (!header) return;
+    const key = `custom_${Date.now()}_${customColSeq.current++}`;
+    const defaultValue = newColDefault.trim();
+    setCustomColumns((prev) => [...prev, { key, header, defaultValue }]);
+    setSelectedKeys((prev) => {
+      const next = new Set(prev);
+      next.add(key);
+      return next;
+    });
+    setNewColHeader("");
+    setNewColDefault("");
+  }, [newColHeader, newColDefault, setCustomColumns]);
+
+  const handleRemoveCustomColumn = useCallback(
+    (key: string) => {
+      setCustomColumns((prev) => prev.filter((c) => c.key !== key));
+      setSelectedKeys((prev) => {
+        const next = new Set(prev);
+        next.delete(key);
+        return next;
+      });
+    },
+    [setCustomColumns]
+  );
 
   // Photo option is enabled whenever imageKey is provided for the dataset.
   const photosAvailable = useMemo(() => {
@@ -118,17 +183,37 @@ export function PdfExportModal({
   }, []);
 
   const selectAll = useCallback(() => {
-    setSelectedKeys(new Set(allColumns.map((c) => c.key)));
-  }, [allColumns]);
+    setSelectedKeys(new Set(mergedColumns.map((c) => c.key)));
+  }, [mergedColumns]);
 
   const clearAll = useCallback(() => {
     setSelectedKeys(new Set());
   }, []);
 
+  const resetAll = useCallback(() => {
+    setCustomColumns([]);
+    setSelectedKeys(new Set(allColumns.filter((c) => c.visible !== false).map((c) => c.key)));
+    setTitle(defaultTitle);
+    setNewColHeader("");
+    setNewColDefault("");
+  }, [allColumns, defaultTitle, setCustomColumns]);
+
   const activeColumns = useMemo(
-    () => allColumns.filter((c) => selectedKeys.has(c.key)),
-    [allColumns, selectedKeys]
+    () => mergedColumns.filter((c) => selectedKeys.has(c.key)),
+    [mergedColumns, selectedKeys]
   );
+
+  const resolvedData = useMemo(() => {
+    if (customColumns.length === 0) return data;
+    return data.map((row, idx) => {
+      const isSummary = hasSummaryRow && idx === data.length - 1;
+      const copy: Record<string, string | number> = { ...row };
+      for (const col of customColumns) {
+        copy[col.key] = isSummary ? "" : col.defaultValue;
+      }
+      return copy;
+    });
+  }, [data, customColumns, hasSummaryRow]);
 
   const handleDownload = useCallback(async () => {
     if (activeColumns.length === 0) return;
@@ -137,7 +222,7 @@ export function PdfExportModal({
       title,
       subtitle,
       columns: activeColumns.map((c) => ({ header: c.header, key: c.key })),
-      data,
+      data: resolvedData,
       orientation,
       companyName: resolvedCompany,
       companySubtitle: resolvedSubtitle,
@@ -149,10 +234,11 @@ export function PdfExportModal({
       imageKey: withPhotos && photosAvailable ? imageKey : undefined,
       imageHeader: imageHeader || (isBn ? 'ছবি' : 'Photo'),
       hasSummaryRow,
+      fileName,
     });
     onClose();
-  }, [title, subtitle, activeColumns, data, orientation, resolvedCompany, resolvedSubtitle, resolvedLogo, resolvedLogoText, onClose,
-      pal.hex, withPhotos, photosAvailable, imageKey, imageHeader, isBn, hasSummaryRow,
+  }, [title, subtitle, activeColumns, resolvedData, orientation, resolvedCompany, resolvedSubtitle, resolvedLogo, resolvedLogoText, onClose,
+      pal.hex, withPhotos, photosAvailable, imageKey, imageHeader, isBn, hasSummaryRow, fileName,
       branding?.brandWatermark, branding?.brandShort]);
 
   if (!open) return null;
@@ -175,7 +261,7 @@ export function PdfExportModal({
               {isBn ? 'পিডিএফ অপশন' : 'PDF Options'}
             </h2>
             <p className={`text-[11px] mt-0.5 ${textMuted}`}>
-              {allColumns.length} {isBn ? 'কলাম' : 'columns'} · {data.length} {isBn ? 'টি রেকর্ড' : 'records'}
+              {mergedColumns.length} {isBn ? 'কলাম' : 'columns'} · {hasSummaryRow ? Math.max(0, data.length - 1) : data.length} {isBn ? 'টি রেকর্ড' : 'records'}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -250,7 +336,7 @@ export function PdfExportModal({
                   ③ {isBn ? 'ডেটা কলাম নির্বাচন' : 'SELECT DATA COLUMNS'}
                 </label>
                 <span className={`text-[10px] ${textMuted}`}>
-                  {selectedKeys.size}/{allColumns.length}
+                  {selectedKeys.size}/{mergedColumns.length}
                 </span>
               </div>
               <div className="flex gap-2 mb-3">
@@ -262,35 +348,97 @@ export function PdfExportModal({
                 </button>
               </div>
               <div className="grid grid-cols-2 gap-1.5">
-                {allColumns.map((col) => {
+                {mergedColumns.map((col) => {
                   const active = selectedKeys.has(col.key);
+                  const isCustom = col.key.startsWith("custom_");
                   return (
-                    <button
+                    <div
                       key={col.key}
-                      onClick={() => toggleKey(col.key)}
-                      className={`flex items-center gap-2 px-3 py-2 rounded-md text-[11px] font-medium border transition-all text-left ${
+                      className={`flex items-center gap-1.5 px-2.5 py-2 rounded-md text-[11px] font-medium border transition-all ${
                         active
                           ? "border-brand-accent bg-brand-accent-soft text-brand-accent"
                           : `${border} ${textMuted}`
                       }`}
                     >
-                      <div className={`h-3.5 w-3.5 rounded-sm border flex items-center justify-center shrink-0 ${
-                        active ? "bg-brand-accent border-brand-accent" : "border-zinc-400"
-                      }`}>
-                        {active && <Check className="h-2.5 w-2.5 text-brand-accent-fg" />}
-                      </div>
-                      <span className="truncate">{col.header}</span>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleKey(col.key)}
+                        className="flex items-center gap-2 flex-1 min-w-0 text-left"
+                      >
+                        <div className={`h-3.5 w-3.5 rounded-sm border flex items-center justify-center shrink-0 ${
+                          active ? "bg-brand-accent border-brand-accent" : "border-zinc-400"
+                        }`}>
+                          {active && <Check className="h-2.5 w-2.5 text-brand-accent-fg" />}
+                        </div>
+                        <span className="truncate">{col.header}</span>
+                      </button>
+                      {isCustom && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveCustomColumn(col.key)}
+                          title={isBn ? 'মুছুন' : 'Remove column'}
+                          className="shrink-0 opacity-70 hover:opacity-100"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
                   );
                 })}
               </div>
             </div>
 
-            {/* 4. Photos */}
+            {/* 4. Add New Column */}
+            <div className="mb-5">
+              <label className={`text-[10px] font-semibold uppercase tracking-wider ${textMuted} block mb-2`}>
+                ④ {isBn ? 'নতুন কলাম যোগ করুন' : 'ADD NEW COLUMN'}
+              </label>
+              <div className="space-y-1.5">
+                <input
+                  type="text"
+                  value={newColHeader}
+                  onChange={(e) => setNewColHeader(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleAddCustomColumn();
+                    }
+                  }}
+                  placeholder={isBn ? 'কলামের নাম (যেমন: মন্তব্য, স্বাক্ষর)' : 'Column title (e.g. Remarks, Signature)'}
+                  className={`w-full px-3 py-1.5 rounded-md text-xs border ${inputBg} ${text} focus:outline-none focus:ring-1 focus:ring-[color:var(--brand-accent)] focus:border-[color:var(--brand-accent)]`}
+                />
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={newColDefault}
+                    onChange={(e) => setNewColDefault(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleAddCustomColumn();
+                      }
+                    }}
+                    placeholder={isBn ? 'ডিফল্ট মান (ঐচ্ছিক)' : 'Default text (optional)'}
+                    className={`flex-1 min-w-0 px-3 py-1.5 rounded-md text-xs border ${inputBg} ${text} focus:outline-none focus:ring-1 focus:ring-[color:var(--brand-accent)] focus:border-[color:var(--brand-accent)]`}
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddCustomColumn}
+                    disabled={!newColHeader.trim()}
+                    className="flex items-center gap-1 px-3 py-1.5 rounded-md text-[11px] font-medium bg-brand-accent text-brand-accent-fg hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed shrink-0 transition-colors"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {isBn ? 'যোগ' : 'Add'}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* 5. Photos */}
             {photosAvailable && (
               <div>
                 <label className={`text-[10px] font-semibold uppercase tracking-wider ${textMuted} block mb-2`}>
-                  ④ {isBn ? 'ছবি সহ ডাউনলোড' : 'INCLUDE PHOTOS'}
+                  ⑤ {isBn ? 'ছবি সহ ডাউনলোড' : 'INCLUDE PHOTOS'}
                 </label>
                 <button
                   onClick={() => setWithPhotos((v) => !v)}
@@ -326,7 +474,7 @@ export function PdfExportModal({
                 title={title}
                 subtitle={subtitle}
                 columns={activeColumns}
-                data={data}
+                data={resolvedData}
                 orientation={orientation}
                 companyName={resolvedCompany}
                 companySubtitle={resolvedSubtitle}
@@ -344,7 +492,7 @@ export function PdfExportModal({
         {/* Footer */}
         <div className={`flex items-center justify-between px-6 py-3 border-t ${border}`}>
           <button
-            onClick={clearAll}
+            onClick={resetAll}
             className={`flex items-center gap-1.5 px-3 py-2 rounded-md text-[11px] font-medium border ${border} ${textMuted} hover:border-brand-accent`}
           >
             <RotateCcw className="h-3 w-3" /> {isBn ? 'রিসেট' : 'Reset'}

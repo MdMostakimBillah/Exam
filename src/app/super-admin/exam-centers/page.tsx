@@ -1,16 +1,30 @@
 "use client";
 import { useState, useEffect, useMemo } from "react";
+import Link from "next/link";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TableCheckbox } from "@/components/ui/table-checkbox";
 import { useTableSelection } from "@/hooks/use-table-selection";
 import { PdfExportModal, type PdfColumn } from "@/components/ui/pdf-export-modal";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { Modal, ModalFooter } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
 import { useExamCenters, useCreateExamCenter, useUpdateExamCenter, useDeleteExamCenter } from "@/lib/storage/exam-centers";
 import { useInstitutions, useInstitutionName } from "@/lib/storage/institutions";
+import { useExams } from "@/lib/storage/exams";
+import { useClasses } from "@/lib/storage/classes";
+import { useRegistrationClassCounts } from "@/lib/storage/registrations";
+import { useBranding, BRANDING_DEFAULTS } from "@/lib/storage/branding";
+import { accentPalette } from "@/lib/utils/generate-pdf";
+import {
+  getOrderedClassColumns,
+  buildInstitutionClassMatrix,
+  buildMatrixPdfColumns,
+  buildMatrixPdfRows,
+  buildCenterWisePdfSections,
+} from "@/lib/reports/center-class-report";
 import { useCurrentSession } from "@/lib/storage/sessions";
-import { School, Plus, Pencil, Trash2, FileDown } from "lucide-react";
+import { School, Plus, Pencil, Trash2, FileDown, BarChart3, Loader2 } from "lucide-react";
 import { useTheme } from "@/contexts/theme-context";
 import { useLang } from "@/contexts/language-context";
 
@@ -25,12 +39,20 @@ export default function ExamCentersPage() {
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState({ name: '', address: '', capacity: '' });
   const [showPdfModal, setShowPdfModal] = useState(false);
+  const [examFilter, setExamFilter] = useState('');
+  const [reportCenterId, setReportCenterId] = useState<string | null>(null);
+  const [downloadingSelectedReport, setDownloadingSelectedReport] = useState(false);
 
   useEffect(() => { setMounted(true); }, []);
 
   const { data: currentSession } = useCurrentSession();
-  const { data: centers = [] } = useExamCenters(currentSession?.id);
+  const sessionId = currentSession?.id;
+  const { data: branding } = useBranding();
+  const { data: centers = [] } = useExamCenters(sessionId);
   const { data: institutions = [] } = useInstitutions();
+  const { data: exams = [] } = useExams(sessionId);
+  const { data: allClasses = [] } = useClasses();
+  const { data: regClassRows = [] } = useRegistrationClassCounts(sessionId);
   const instName = useInstitutionName();
   const createExamCenterMutation = useCreateExamCenter();
   const updateExamCenterMutation = useUpdateExamCenter();
@@ -70,6 +92,121 @@ export default function ExamCentersPage() {
       allocated: c.allocated,
       available: Math.max(0, c.capacity - c.allocated),
     })), [centers, selection, institutionsByCenter]);
+
+  const centerMap = useMemo(() => new Map(centers.map((c) => [c.id, c])), [centers]);
+
+  const filteredRegRows = useMemo(
+    () => (examFilter ? regClassRows.filter((r) => r.examId === examFilter) : regClassRows),
+    [regClassRows, examFilter]
+  );
+
+  const classColumns = useMemo(
+    () => getOrderedClassColumns(allClasses, filteredRegRows),
+    [allClasses, filteredRegRows]
+  );
+
+  const reportCenter = useMemo(
+    () => (reportCenterId ? centerMap.get(reportCenterId) ?? null : null),
+    [reportCenterId, centerMap]
+  );
+
+  const reportMatrix = useMemo(
+    () =>
+      buildInstitutionClassMatrix({
+        institutions,
+        regRows: filteredRegRows,
+        classColumns,
+        examCenterMap: centerMap,
+        getInstitutionName: instName,
+        centerFilter: reportCenterId || "",
+      }),
+    [institutions, filteredRegRows, classColumns, centerMap, instName, reportCenterId]
+  );
+
+  const reportPdfColumns = useMemo(
+    () =>
+      buildMatrixPdfColumns({
+        classColumns,
+        isBn,
+        includeCenterColumn: false,
+        includeCodeColumn: true,
+      }),
+    [classColumns, isBn]
+  );
+
+  const reportPdfData = useMemo(
+    () =>
+      buildMatrixPdfRows({
+        matrix: reportMatrix,
+        classColumns,
+        isBn,
+      }),
+    [reportMatrix, classColumns, isBn]
+  );
+
+  const reportSubtitleParts = useMemo(() => {
+    const parts: string[] = [];
+    if (currentSession?.name) {
+      parts.push(isBn ? `সেশন: ${currentSession.name}` : `Session: ${currentSession.name}`);
+    }
+    const selectedExamName = examFilter ? exams.find((e) => e.id === examFilter)?.name : undefined;
+    parts.push(
+      isBn
+        ? `পরীক্ষা: ${selectedExamName || 'সব পরীক্ষা'}`
+        : `Exam: ${selectedExamName || 'All Exams'}`
+    );
+    return parts;
+  }, [currentSession?.name, examFilter, exams, isBn]);
+
+  const handleDownloadSelectedCenterReports = async () => {
+    const selectedCenters = centers.filter((c) => selection.isSelected(c.id));
+    if (selectedCenters.length === 0 || downloadingSelectedReport) return;
+
+    const fullMatrix = buildInstitutionClassMatrix({
+      institutions,
+      regRows: filteredRegRows,
+      classColumns,
+      examCenterMap: centerMap,
+      getInstitutionName: instName,
+    });
+
+    const sections = buildCenterWisePdfSections({
+      centers: selectedCenters,
+      matrix: fullMatrix,
+      classColumns,
+      isBn,
+      baseSubtitleParts: reportSubtitleParts,
+      includeUnassigned: false,
+    });
+
+    if (sections.length === 0) {
+      toast('error', isBn ? 'নির্বাচিত কেন্দ্রগুলোতে কোনো প্রতিষ্ঠান নির্ধারিত নেই' : 'No institutions assigned to the selected center(s)');
+      return;
+    }
+
+    setDownloadingSelectedReport(true);
+    try {
+      const brand = { ...BRANDING_DEFAULTS, ...(branding ?? {}) };
+      const pal = accentPalette((branding?.accentColor || "").trim());
+      const companyName = (isBn ? (brand.brandNameBn || brand.brandName) : (brand.brandName || brand.brandNameBn)) || "Bangladesh Madrasah Association";
+      const companySubtitle = isBn ? (brand.brandName || "Bangladesh Madrasah Association") : (brand.brandNameBn || "বাংলাদেশ মাদ্রাসা এসোসিয়েশন");
+      const { generateMultiSectionPdf } = await import("@/lib/utils/generate-pdf");
+      await generateMultiSectionPdf({
+        sections,
+        orientation: "landscape",
+        companyName,
+        companySubtitle,
+        logo: brand.brandLogo || "",
+        logoText: brand.brandShort || "BMA",
+        accent: pal.hex,
+        watermark: branding?.brandWatermark || undefined,
+        watermarkText: branding?.brandShort || undefined,
+        fileName: `center-class-report_${new Date().toISOString().slice(0, 10)}`,
+      });
+    } finally {
+      setDownloadingSelectedReport(false);
+    }
+  };
 
   if (!mounted) return <ExamCentersSkeleton isDark={isDark} />;
 
@@ -152,8 +289,16 @@ export default function ExamCentersPage() {
           ))}
         </div>
 
-        {/* Add Button */}
-        <div className="flex justify-end mb-6">
+        {/* Toolbar: Exam filter + Add Button */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+          <div className="flex items-center gap-2">
+            <Select
+              options={[{ label: isBn ? 'সব পরীক্ষা (রিপোর্টের জন্য)' : 'All Exams (for reports)', value: '' }, ...exams.map((e) => ({ label: e.name, value: e.id }))]}
+              value={examFilter}
+              onChange={(e) => setExamFilter(e.target.value)}
+              className="w-full sm:w-64"
+            />
+          </div>
           <button
             onClick={() => { setForm({ name: '', address: '', capacity: '' }); setEditId(null); setModalOpen(true); }}
             className={`flex items-center gap-2 px-4 py-2 rounded-md text-[11px] font-medium transition-colors ${"bg-brand-accent text-brand-accent-fg hover:opacity-90"}`}
@@ -186,7 +331,7 @@ export default function ExamCentersPage() {
                 <TableHead className={`text-[10px] font-medium uppercase tracking-wider ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'বরাদ্দ' : 'Allocated'}</TableHead>
                 <TableHead className={`text-[10px] font-medium uppercase tracking-wider ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'অবশিষ্ট' : 'Available'}</TableHead>
                 <TableHead className={`text-[10px] font-medium uppercase tracking-wider ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'ব্যবহার' : 'Occupancy'}</TableHead>
-                <TableHead className={`w-[72px]`} />
+                <TableHead className={`w-[128px]`} />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -223,6 +368,21 @@ export default function ExamCentersPage() {
                   <TableCell>
                     <div className="flex items-center gap-1">
                       <button
+                        onClick={() => setReportCenterId(c.id)}
+                        disabled={assignedInsts.length === 0}
+                        className={`h-7 w-7 rounded-md flex items-center justify-center transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${isDark ? 'hover:bg-white/[0.08] text-brand-accent' : 'hover:bg-zinc-100 text-brand-accent'}`}
+                        title={isBn ? 'প্রতিষ্ঠান ও শ্রেণীভিত্তিক পিডিএফ' : 'Class-wise Students PDF'}
+                      >
+                        <FileDown className="h-3.5 w-3.5" />
+                      </button>
+                      <Link
+                        href={`/super-admin/reports?center=${c.id}${examFilter ? `&exam=${examFilter}` : ''}#institution-class-wise`}
+                        className={`h-7 w-7 rounded-md flex items-center justify-center transition-colors ${isDark ? 'hover:bg-white/[0.08] text-zinc-400' : 'hover:bg-zinc-100 text-zinc-500'}`}
+                        title={isBn ? 'রিপোর্টে দেখুন' : 'View in Reports'}
+                      >
+                        <BarChart3 className="h-3.5 w-3.5" />
+                      </Link>
+                      <button
                         onClick={() => { setEditId(c.id); setForm({ name: c.name, address: c.address, capacity: String(c.capacity) }); setModalOpen(true); }}
                         className={`h-7 w-7 rounded-md flex items-center justify-center transition-colors ${isDark ? 'hover:bg-white/[0.08] text-zinc-400' : 'hover:bg-zinc-100 text-zinc-500'}`}
                         title={isBn ? 'সম্পাদনা' : 'Edit'}
@@ -248,27 +408,59 @@ export default function ExamCentersPage() {
         {/* Floating PDF Button */}
         {selection.selectedCount > 0 && (
           <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 animate-slideUp">
-            <div className={`flex items-center gap-3 px-5 py-3 rounded-md shadow-2xl ${isDark ? 'bg-[#1a1a1c] border border-white/[0.1]' : 'bg-white border border-zinc-200'}`}>
+            <div className={`flex flex-wrap items-center gap-2.5 px-5 py-3 rounded-md shadow-2xl ${isDark ? 'bg-[#1a1a1c] border border-white/[0.1]' : 'bg-white border border-zinc-200'}`}>
               <span className={`text-[11px] font-medium ${isDark ? 'text-zinc-300' : 'text-zinc-700'}`}>
                 {selection.selectedCount} {isBn ? 'টি নির্বাচিত' : 'selected'}
               </span>
               <button
-                onClick={() => setShowPdfModal(true)}
-                className="flex items-center gap-2 px-4 py-2 rounded-md text-[11px] font-medium bg-brand-accent text-brand-accent-fg hover:opacity-90 transition-colors"
+                onClick={handleDownloadSelectedCenterReports}
+                disabled={downloadingSelectedReport}
+                className="flex items-center gap-2 px-4 py-2 rounded-md text-[11px] font-medium bg-brand-accent text-brand-accent-fg hover:opacity-90 disabled:opacity-40 transition-colors"
               >
-                <FileDown className="h-3.5 w-3.5" /> {isBn ? 'ডাউনলোড পিডিএফ' : 'Download PDF'}
+                {downloadingSelectedReport ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />}
+                {isBn ? 'শ্রেণীভিত্তিক রিপোর্ট পিডিএফ' : 'Class-wise Report PDF'}
+              </button>
+              <button
+                onClick={() => setShowPdfModal(true)}
+                className={`flex items-center gap-2 px-4 py-2 rounded-md text-[11px] font-medium transition-colors ${isDark ? 'bg-white/[0.08] text-zinc-200 hover:bg-white/[0.14]' : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'}`}
+              >
+                <FileDown className="h-3.5 w-3.5" /> {isBn ? 'কেন্দ্রের তালিকা পিডিএফ' : 'Centers List PDF'}
               </button>
             </div>
           </div>
         )}
 
-        {/* PDF Export Modal */}
+        {/* PDF Export Modal — Centers Summary */}
         <PdfExportModal
           open={showPdfModal}
           onClose={() => setShowPdfModal(false)}
           title={isBn ? 'পরীক্ষা কেন্দ্র তালিকা' : 'Exam Centers List'}
           columns={pdfColumns}
           data={pdfData}
+        />
+
+        {/* PDF Export Modal — Single Center Institution × Class Report */}
+        <PdfExportModal
+          open={Boolean(reportCenterId && reportCenter)}
+          onClose={() => setReportCenterId(null)}
+          title={
+            reportCenter
+              ? (isBn ? `${reportCenter.name} — প্রতিষ্ঠান ও শ্রেণীভিত্তিক শিক্ষার্থী` : `${reportCenter.name} — Class-wise Student Report`)
+              : ''
+          }
+          subtitle={
+            reportCenter
+              ? [
+                  ...reportSubtitleParts,
+                  isBn
+                    ? `কেন্দ্র: ${reportCenter.address ? `${reportCenter.name} (${reportCenter.address})` : reportCenter.name}`
+                    : `Center: ${reportCenter.address ? `${reportCenter.name} (${reportCenter.address})` : reportCenter.name}`,
+                ].join('  |  ')
+              : ''
+          }
+          columns={reportPdfColumns}
+          data={reportPdfData}
+          hasSummaryRow={reportMatrix.rows.length > 0}
         />
 
         {/* Modal */}

@@ -1,6 +1,15 @@
-interface PdfColumn {
+export interface PdfColumn {
   header: string;
   key: string;
+}
+
+export interface PdfSection {
+  title: string;
+  subtitle?: string;
+  columns: PdfColumn[];
+  data: Record<string, string | number>[];
+  /** Treat the last row of `data` as a summary / Grand Total row (blank #, bold text). */
+  hasSummaryRow?: boolean;
 }
 
 export interface GeneratePdfOptions {
@@ -28,6 +37,24 @@ export interface GeneratePdfOptions {
   imageHeader?: string;
   /** Treat the last row of `data` as a summary / Grand Total row (blank #, bold text). */
   hasSummaryRow?: boolean;
+  /** Optional download filename (with or without .pdf). */
+  fileName?: string;
+}
+
+export interface GenerateMultiSectionPdfOptions {
+  sections: PdfSection[];
+  orientation?: "portrait" | "landscape";
+  companyName?: string;
+  companySubtitle?: string;
+  logo?: string;
+  logoText?: string;
+  accent?: string;
+  watermark?: string;
+  watermarkText?: string;
+  imageKey?: string;
+  imageHeader?: string;
+  /** Optional download filename (with or without .pdf). */
+  fileName?: string;
 }
 
 const DEFAULT_ACCENT = "#9333ea";
@@ -41,6 +68,7 @@ const HEX_RE = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
  */
 export const PDF_CENTER_KEYS = new Set<string>([
   "sn",
+  "code",
   "regNumber",
   "registrationNumber",
   "phone",
@@ -589,51 +617,64 @@ export function drawWatermark(
   }
 }
 
-export async function generatePdf(options: GeneratePdfOptions) {
-  const { default: jsPDF } = await import("jspdf");
-  const { default: autoTable } = await import("jspdf-autotable");
+interface SharedPdfRenderContext {
+  doc: any;
+  autoTable: any;
+  pageWidth: number;
+  pageHeight: number;
+  orientation: "portrait" | "landscape";
+  companyName: string;
+  companySubtitle: string;
+  logoText?: string;
+  logoImg: LogoImage | null;
+  wmImg: WmImage | null;
+  wmText: string;
+  pal: AccentPalette;
+  dateStr: string;
+  imageKey?: string;
+  imageHeader: string;
+}
 
+async function renderPdfSection(
+  ctx: SharedPdfRenderContext,
+  section: PdfSection,
+  isFirstSection: boolean
+) {
   const {
-    title,
-    subtitle,
-    columns,
-    data,
-    orientation = "portrait",
-    companyName = "Bangladesh Madrasah Association",
-    companySubtitle = "বাংলাদেশ মাদ্রাসা এসোসিয়েশন",
-    logo,
+    doc,
+    autoTable,
+    pageWidth,
+    pageHeight,
+    orientation,
+    companyName,
+    companySubtitle,
     logoText,
-    accent,
-    watermark,
-    watermarkText,
+    logoImg,
+    wmImg,
+    wmText,
+    pal,
+    dateStr,
     imageKey,
-    imageHeader = "Photo",
-    hasSummaryRow = false,
-  } = options;
+    imageHeader,
+  } = ctx;
 
-  const doc = new jsPDF({ orientation, unit: "mm", format: "a4" });
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const pageHeight = doc.internal.pageSize.getHeight();
-
-  await loadFont(doc);
-
+  const { title, subtitle, columns, data, hasSummaryRow = false } = section;
   const FONT = FONT_NAME;
-
-  const pal = accentPalette(accent);
   const primary = pal.rgb;
   const textDark: Rgb = [30, 30, 30];
   const textMuted: Rgb = [110, 110, 115];
 
+  if (!isFirstSection) {
+    doc.addPage();
+  }
+
   // Watermark FIRST, so header band / title / table all paint on top of it.
-  // (Page 1 only — pages 2+ are drawn from the autotable willDrawPage hook.)
-  const wmImg = watermark ? await loadWatermarkImage(watermark) : null;
-  const wmText = wmImg ? "" : (watermarkText || companyName.split(/\s+/).map((w) => w[0]).join("").toUpperCase());
+  // (Section start page — overflow pages are drawn from autotable willDrawPage.)
   drawWatermark(doc, pageWidth, pageHeight, wmImg, wmText);
 
   // Top header: Clean, uncolored header with association logo & name on left
   const startX = 14;
   const startY = 7;
-  const logoImg = logo ? await loadLogoImage(logo) : null;
 
   let textX = startX;
   if (logoImg) {
@@ -693,8 +734,6 @@ export async function generatePdf(options: GeneratePdfOptions) {
   }
 
   // Printed metadata on right side
-  const now = new Date();
-  const dateStr = now.toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" });
   doc.setFont(FONT, "normal");
   doc.setFontSize(7.5);
   doc.setTextColor(...textMuted);
@@ -791,31 +830,21 @@ export async function generatePdf(options: GeneratePdfOptions) {
   });
 
   // ── Cell alignment — same formula as the admit-card PDF ───────────────
-  // Every cell centres its content vertically (admit card = flex
-  // alignItems:center). Horizontally: code/short values sit centred,
-  // long text (name, institution, father, mother) stays left-aligned so
-  // rows read cleanly.
   const columnStyles: any = {
     0: { halign: "center", cellWidth: 10, valign: "middle" },
   };
   if (withImage) columnStyles[1] = { halign: "center", cellWidth: 16, valign: "middle" };
   const firstDataCol = withImage ? 2 : 1;
   columns.forEach((c, i) => {
+    const isCustomBlank = c.key.startsWith("custom_");
     columnStyles[firstDataCol + i] = {
       halign: isPdfCenteredKey(c.key) ? "center" : "left",
       valign: "middle",
+      ...(isCustomBlank ? { minCellWidth: 20 } : {}),
     };
   });
 
   // ── Cell padding: keep every column on a single line ────────────────────
-  // The table's natural width is Σ(widest header/body text + padding) over
-  // the columns, plus the fixed # (and photo) columns. autotable scales all
-  // columns down when that exceeds the page — which wraps text and doubles
-  // row heights. A list sized EXACTLY to the page (the student list, before
-  // the Date of Birth column) therefore broke as soon as one column was
-  // added. Measure and pick the widest padding that still fits: tables that
-  // fit at the default 3mm keep the previous design byte-for-byte, and only
-  // over-full tables tighten up instead of wrapping.
   const measuredNatural = columns.map((c) => {
     doc.setFont(FONT, "bold");
     doc.setFontSize(7);
@@ -826,7 +855,7 @@ export async function generatePdf(options: GeneratePdfOptions) {
       (max, row) => Math.max(max, doc.getTextWidth(String(row[c.key] ?? ""))),
       0
     );
-    return Math.max(headerW, bodyW);
+    return Math.max(headerW, bodyW, c.key.startsWith("custom_") ? 18 : 0);
   });
   const fixedWidth = 10 + (withImage ? 16 : 0); // # column (+ photo column)
   const availableWidth = pageWidth - 28 - fixedWidth;
@@ -848,9 +877,6 @@ export async function generatePdf(options: GeneratePdfOptions) {
       textColor: textDark,
       lineColor: pal.lightRgb,
       lineWidth: 0.2,
-      // Transparent cells — autotable defaults to OPAQUE WHITE fills, which
-      // would erase the watermark behind the table. The page is white anyway;
-      // grid rules carry the rows.
       fillColor: false,
     },
     headStyles: {
@@ -861,14 +887,11 @@ export async function generatePdf(options: GeneratePdfOptions) {
       halign: "center",
       valign: "middle",
     },
-    // No zebra fill on purpose: an opaque alternating fill would slice the
-    // 12%-opacity watermark into horizontal bands. Grid rules carry the rows.
     columnStyles,
     bodyStyles: { valign: "middle", ...(withImage ? { minCellHeight: 16 } : {}) },
     margin: { left: 14, right: 14 },
-    // Every new page: seal watermark first, then head/body rows paint over it.
-    willDrawPage: (data: any) => {
-      if (data.pageNumber > 1) drawWatermark(doc, pageWidth, pageHeight, wmImg, wmText);
+    willDrawPage: (hookData: any) => {
+      if (hookData.pageNumber > 1) drawWatermark(doc, pageWidth, pageHeight, wmImg, wmText);
     },
     didParseCell: (hookData: any) => {
       if (hasSummaryRow && hookData.section === "body" && hookData.row.index === tableData.length - 1) {
@@ -884,14 +907,14 @@ export async function generatePdf(options: GeneratePdfOptions) {
         hookData.cell.text = [];
       }
     },
-    didDrawCell: (data: any) => {
-      if (withImage && data.section === "body" && data.column.index === 1) {
-        const png = imgSrcs.get(data.row.index);
+    didDrawCell: (hookData: any) => {
+      if (withImage && hookData.section === "body" && hookData.column.index === 1) {
+        const png = imgSrcs.get(hookData.row.index);
         if (png) {
           try {
             const props = doc.getImageProperties(png);
-            const maxW = data.cell.width - 4;
-            const maxH = data.cell.height - 4;
+            const maxW = hookData.cell.width - 4;
+            const maxH = hookData.cell.height - 4;
             let w = maxW;
             let h = (maxW * props.height) / props.width;
             if (h > maxH) {
@@ -901,8 +924,8 @@ export async function generatePdf(options: GeneratePdfOptions) {
             doc.addImage(
               png,
               "PNG",
-              data.cell.x + (data.cell.width - w) / 2,
-              data.cell.y + (data.cell.height - h) / 2,
+              hookData.cell.x + (hookData.cell.width - w) / 2,
+              hookData.cell.y + (hookData.cell.height - h) / 2,
               w,
               h
             );
@@ -913,10 +936,10 @@ export async function generatePdf(options: GeneratePdfOptions) {
       }
 
       // Bengali text rendering for any table cell
-      const rawText = data.cell._bengaliRawText;
+      const rawText = hookData.cell._bengaliRawText;
       if (rawText && hasBengali(rawText)) {
-        const cell = data.cell;
-        const isHead = data.section === "head";
+        const cell = hookData.cell;
+        const isHead = hookData.section === "head";
         const fontStyle = (cell.styles.fontStyle === "bold" || isHead) ? "bold" : "normal";
         const fontSize = cell.styles.fontSize || (isHead ? 7 : 8);
         const halign = cell.styles.halign || "left";
@@ -943,7 +966,7 @@ export async function generatePdf(options: GeneratePdfOptions) {
         }
       }
     },
-    didDrawPage: (data) => {
+    didDrawPage: () => {
       const footerY = pageHeight - 10;
       doc.setDrawColor(200, 200, 200);
       doc.setLineWidth(0.3);
@@ -953,7 +976,10 @@ export async function generatePdf(options: GeneratePdfOptions) {
       doc.setTextColor(...textMuted);
       doc.setFont(FONT, "normal");
       doc.text("Powered by ScholarX", 14, footerY);
-      doc.text(`Page ${data.pageNumber}`, pageWidth / 2, footerY, { align: "center" });
+      const currentPage = typeof doc.getCurrentPageInfo === "function"
+        ? doc.getCurrentPageInfo().pageNumber
+        : 1;
+      doc.text(`Page ${currentPage}`, pageWidth / 2, footerY, { align: "center" });
 
       const sigY = footerY;
       const mid = pageWidth / 2;
@@ -963,6 +989,95 @@ export async function generatePdf(options: GeneratePdfOptions) {
       doc.line(mid + 15, sigY + 4, mid + 50, sigY + 4);
     },
   });
+}
 
-  doc.save(`${title.replace(/\s+/g, "_").toLowerCase()}_${dateStr.replace(/\//g, "-")}.pdf`);
+function normalizePdfFileName(fileName: string | undefined, fallbackTitle: string, dateStr: string): string {
+  const base = fileName?.trim()
+    ? fileName.trim().replace(/\.pdf$/i, "")
+    : `${fallbackTitle.replace(/\s+/g, "_").toLowerCase()}_${dateStr.replace(/\//g, "-")}`;
+  return `${base}.pdf`;
+}
+
+export async function generatePdf(options: GeneratePdfOptions) {
+  await generateMultiSectionPdf({
+    sections: [
+      {
+        title: options.title,
+        subtitle: options.subtitle,
+        columns: options.columns,
+        data: options.data,
+        hasSummaryRow: options.hasSummaryRow,
+      },
+    ],
+    orientation: options.orientation,
+    companyName: options.companyName,
+    companySubtitle: options.companySubtitle,
+    logo: options.logo,
+    logoText: options.logoText,
+    accent: options.accent,
+    watermark: options.watermark,
+    watermarkText: options.watermarkText,
+    imageKey: options.imageKey,
+    imageHeader: options.imageHeader,
+    fileName: options.fileName,
+  });
+}
+
+export async function generateMultiSectionPdf(options: GenerateMultiSectionPdfOptions) {
+  if (options.sections.length === 0) return;
+
+  const { default: jsPDF } = await import("jspdf");
+  const { default: autoTable } = await import("jspdf-autotable");
+
+  const {
+    sections,
+    orientation = "portrait",
+    companyName = "Bangladesh Madrasah Association",
+    companySubtitle = "বাংলাদেশ মাদ্রাসা এসোসিয়েশন",
+    logo,
+    logoText,
+    accent,
+    watermark,
+    watermarkText,
+    imageKey,
+    imageHeader = "Photo",
+    fileName,
+  } = options;
+
+  const doc = new jsPDF({ orientation, unit: "mm", format: "a4" });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+
+  await loadFont(doc);
+
+  const pal = accentPalette(accent);
+  const wmImg = watermark ? await loadWatermarkImage(watermark) : null;
+  const wmText = wmImg ? "" : (watermarkText || companyName.split(/\s+/).map((w) => w[0]).join("").toUpperCase());
+  const logoImg = logo ? await loadLogoImage(logo) : null;
+  const now = new Date();
+  const dateStr = now.toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" });
+
+  const ctx: SharedPdfRenderContext = {
+    doc,
+    autoTable,
+    pageWidth,
+    pageHeight,
+    orientation,
+    companyName,
+    companySubtitle,
+    logoText,
+    logoImg,
+    wmImg,
+    wmText,
+    pal,
+    dateStr,
+    imageKey,
+    imageHeader,
+  };
+
+  for (let i = 0; i < sections.length; i++) {
+    await renderPdfSection(ctx, sections[i], i === 0);
+  }
+
+  doc.save(normalizePdfFileName(fileName, sections[0].title, dateStr));
 }
