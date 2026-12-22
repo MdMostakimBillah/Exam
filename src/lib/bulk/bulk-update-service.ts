@@ -51,6 +51,10 @@ export interface BulkUpdateDraft {
   /** Newly picked WebP photo data URL (set when photoAction === 'set'). */
   newPhoto?: string;
   photoAction: "keep" | "set" | "clear";
+  /** All registration numbers for this student in the session (for matching). */
+  regNumbers: string[];
+  /** True when at least one registration row has a stale class_name != students.class. */
+  classOutOfSync: boolean;
   original: BulkStudentOriginal;
 }
 
@@ -95,6 +99,8 @@ export interface SessionStudentLookupRow {
   institutionId: string;
   studentCode: string;
   registrationNumber: string;
+  regNumbers: string[];
+  classOutOfSync: boolean;
   examRoll: string;
   studentName: string;
   studentNameBn: string;
@@ -150,45 +156,64 @@ export async function fetchSessionStudentsForBulkUpdate(params: {
     if (data.length < PAGE) break;
   }
 
-  // Fetch registration numbers for this session to enrich rows & allow matching by Reg No
+  // Fetch registration numbers and class copies for this session so matching works
+  // across every registration number and out-of-sync class_name rows are detected.
   const regByStudent = new Map<string, string>();
+  const regNumsByStudent = new Map<string, string[]>();
+  const regClassesByStudent = new Map<string, string[]>();
   for (let page = 0; page < 50; page += 1) {
     const from = page * PAGE;
     let regQuery = supabase
       .from("registrations")
-      .select("student_id,registration_number,created_at")
+      .select("student_id,registration_number,class_name,created_at")
       .eq("session_id", sessionId)
       .order("created_at", { ascending: true });
     if (institutionId) regQuery = regQuery.eq("institution_id", institutionId);
     const { data: regData, error: regErr } = await regQuery.range(from, from + PAGE - 1);
     if (regErr || !regData) break;
-    for (const r of regData as { student_id?: string; registration_number?: string }[]) {
-      if (r.student_id && r.registration_number && !regByStudent.has(r.student_id)) {
-        regByStudent.set(r.student_id, r.registration_number);
+    for (const r of regData as { student_id?: string; registration_number?: string; class_name?: string }[]) {
+      if (!r.student_id) continue;
+      if (r.registration_number) {
+        if (!regByStudent.has(r.student_id)) regByStudent.set(r.student_id, r.registration_number);
+        const list = regNumsByStudent.get(r.student_id) ?? [];
+        list.push(r.registration_number);
+        regNumsByStudent.set(r.student_id, list);
+      }
+      if (r.class_name !== undefined && r.class_name !== null) {
+        const clsList = regClassesByStudent.get(r.student_id) ?? [];
+        clsList.push(String(r.class_name).trim());
+        regClassesByStudent.set(r.student_id, clsList);
       }
     }
     if (regData.length < PAGE) break;
   }
 
-  return rawStudents.map((s) => ({
-    id: s.id,
-    institutionId: s.institution_id || "",
-    studentCode: s.student_id || "",
-    registrationNumber: regByStudent.get(s.id) || "",
-    examRoll: s.exam_roll || "",
-    studentName: `${s.first_name || ""} ${s.last_name || ""}`.trim().toUpperCase(),
-    studentNameBn: `${s.first_name_bn || ""} ${s.last_name_bn || ""}`.trim(),
-    className: s.class || "",
-    section: s.section || "",
-    roll: s.roll || "",
-    gender: normalizeGender(s.gender),
-    dateOfBirth: s.date_of_birth || "",
-    fatherName: (s.father_name || "").trim().toUpperCase(),
-    motherName: (s.mother_name || "").trim().toUpperCase(),
-    phone: s.phone || "",
-    address: s.address || "",
-    status: normalizeStudentStatus(s.status),
-  }));
+  return rawStudents.map((s) => {
+    const stuClass = String(s.class || "").trim();
+    const regClasses = regClassesByStudent.get(s.id) ?? [];
+    const classOutOfSync = regClasses.some((c) => c !== stuClass);
+    return {
+      id: s.id,
+      institutionId: s.institution_id || "",
+      studentCode: s.student_id || "",
+      registrationNumber: regByStudent.get(s.id) || "",
+      regNumbers: regNumsByStudent.get(s.id) ?? [],
+      classOutOfSync,
+      examRoll: s.exam_roll || "",
+      studentName: `${s.first_name || ""} ${s.last_name || ""}`.trim().toUpperCase(),
+      studentNameBn: `${s.first_name_bn || ""} ${s.last_name_bn || ""}`.trim(),
+      className: stuClass,
+      section: s.section || "",
+      roll: s.roll || "",
+      gender: normalizeGender(s.gender),
+      dateOfBirth: s.date_of_birth || "",
+      fatherName: (s.father_name || "").trim().toUpperCase(),
+      motherName: (s.mother_name || "").trim().toUpperCase(),
+      phone: s.phone || "",
+      address: s.address || "",
+      status: normalizeStudentStatus(s.status),
+    };
+  });
 }
 
 /** Convert a DB student lookup record into an editable BulkUpdateDraft. */
@@ -229,6 +254,8 @@ export function studentToBulkUpdateDraft(s: SessionStudentLookupRow): BulkUpdate
     institutionHint: "",
     status: original.status,
     photoAction: "keep",
+    regNumbers: s.regNumbers,
+    classOutOfSync: s.classOutOfSync,
     original,
   };
 }
@@ -359,6 +386,9 @@ export function matchMatrixToBulkUpdateDrafts(params: {
     if (s.id) byUuid.set(s.id.toLowerCase(), s);
     if (s.studentCode) byCode.set(s.studentCode.trim().toUpperCase(), s);
     if (s.registrationNumber) byReg.set(s.registrationNumber.trim().toUpperCase(), s);
+    for (const rn of s.regNumbers || []) {
+      if (rn) byReg.set(rn.trim().toUpperCase(), s);
+    }
     if (s.examRoll) byExamRoll.set(s.examRoll.trim().toUpperCase(), s);
   }
 
@@ -472,7 +502,9 @@ export function validateBulkUpdateDraft(
   if (!resolvedClass) {
     errors.push(bn ? "শ্রেণী প্রয়োজন" : "Class required");
   }
-  if (!draft.fatherName.trim()) {
+  const orig = draft.original;
+  // Don't block unrelated edits (like switching class) if father_name was already blank in DB
+  if (orig.fatherName.trim() !== "" && !draft.fatherName.trim()) {
     errors.push(bn ? "পিতার নাম প্রয়োজন" : "Father name required");
   }
 
@@ -484,15 +516,15 @@ export function validateBulkUpdateDraft(
   }
 
   const dob = normalizeDateOfBirth(draft.dateOfBirth);
-  if (!dob.valid) {
+  if (!dob.valid && dob.value !== (orig.dateOfBirth || "")) {
     errors.push(bn ? "জন্ম তারিখ সঠিক নয় (YYYY-MM-DD)" : "Invalid DOB (use YYYY-MM-DD)");
   }
 
   const normalizedGender = normalizeGender(draft.gender);
   const normalizedStatus = normalizeStudentStatus(draft.status);
-  const orig = draft.original;
 
   const dirty =
+    draft.classOutOfSync ||
     draft.studentName.trim().toUpperCase() !== orig.studentName.trim().toUpperCase() ||
     draft.studentNameBn.trim() !== orig.studentNameBn.trim() ||
     resolvedClass !== orig.className.trim() ||
@@ -559,13 +591,15 @@ export async function bulkUpdateStudents(params: {
     const nextMother = draft.motherName.trim().toUpperCase();
     const nextAddress = draft.address.trim() ? capitalizeWords(draft.address.trim()) : "";
 
+    const now = new Date().toISOString();
     const payload: Record<string, any> = {
-      updated_at: new Date().toISOString(),
+      updated_at: now,
     };
 
     const nameChanged = nextName !== orig.studentName.trim().toUpperCase();
     const nameBnChanged = nextNameBn !== orig.studentNameBn.trim();
     const classChanged = nextClass !== orig.className.trim();
+    const shouldSyncClass = classChanged || draft.classOutOfSync;
     const instChanged = nextInstId !== orig.institutionId;
 
     if (nameChanged) {
@@ -595,39 +629,42 @@ export async function bulkUpdateStudents(params: {
       payload.photo_url = null;
     }
 
-    const { error } = await supabase
-      .from("students")
-      .update(payload)
-      .eq("id", draft.studentUuid);
+    if (Object.keys(payload).length > 1) {
+      const { error } = await supabase
+        .from("students")
+        .update(payload)
+        .eq("id", draft.studentUuid);
 
-    if (error) {
-      failed.push({
-        rowNumber,
-        studentCode: draft.studentCode,
-        studentName: nextName || "-",
-        reason: error.message,
-      });
-      return;
+      if (error) {
+        failed.push({
+          rowNumber,
+          studentCode: draft.studentCode,
+          studentName: nextName || "-",
+          reason: error.message,
+        });
+        return;
+      }
     }
 
     if (draft.photoAction !== "keep") {
       invalidateStudentPhotoCache(draft.studentUuid);
     }
 
-    // Keep mirrored columns in related tables consistent
-    const syncTasks: PromiseLike<unknown>[] = [];
+    // Keep mirrored columns in related tables consistent and surface registration sync errors
+    const syncTasks: Array<Promise<{ table: string; error: { message: string } | null }>> = [];
+    const runSync = async (table: string, patch: Record<string, unknown>) => {
+      const { error: syncErr } = await supabase.from(table).update(patch).eq("student_id", draft.studentUuid);
+      return { table, error: syncErr ? { message: syncErr.message } : null };
+    };
+
     if (nameChanged) {
       for (const table of NAME_COPY_TABLES) {
-        syncTasks.push(
-          supabase.from(table).update({ student_name: nextName }).eq("student_id", draft.studentUuid)
-        );
+        syncTasks.push(runSync(table, { student_name: nextName, updated_at: now }));
       }
     }
-    if (classChanged) {
+    if (shouldSyncClass) {
       for (const table of CLASS_COPY_TABLES) {
-        syncTasks.push(
-          supabase.from(table).update({ class_name: nextClass }).eq("student_id", draft.studentUuid)
-        );
+        syncTasks.push(runSync(table, { class_name: nextClass, updated_at: now }));
       }
     }
     if (instChanged) {
@@ -635,15 +672,27 @@ export async function bulkUpdateStudents(params: {
       const instLabel = (nextInst?.nameEn || nextInst?.name || "").trim().toUpperCase();
       for (const table of NAME_COPY_TABLES) {
         syncTasks.push(
-          supabase
-            .from(table)
-            .update({ institution_id: nextInstId, institution_name: instLabel })
-            .eq("student_id", draft.studentUuid)
+          runSync(table, { institution_id: nextInstId, institution_name: instLabel, updated_at: now })
         );
       }
     }
     if (syncTasks.length > 0) {
-      await Promise.allSettled(syncTasks);
+      const syncResults = await Promise.all(syncTasks);
+      const regFailure = syncResults.find((r) => r.table === "registrations" && r.error);
+      if (regFailure?.error) {
+        failed.push({
+          rowNumber,
+          studentCode: draft.studentCode,
+          studentName: nextName || "-",
+          reason: `Registration sync failed: ${regFailure.error.message}`,
+        });
+        return;
+      }
+      for (const res of syncResults) {
+        if (res.error) {
+          console.warn(`[bulk-update] could not sync ${res.table}:`, res.error.message);
+        }
+      }
     }
 
     updated.push({

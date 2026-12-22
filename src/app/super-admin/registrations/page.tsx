@@ -13,9 +13,10 @@ import { useTableSelection } from "@/hooks/use-table-selection";
 import { useUrlSearchSync } from "@/hooks/use-url-search";
 import { PdfExportModal, type PdfColumn } from "@/components/ui/pdf-export-modal";
 import { useRegistrations, useUpdateRegistration, useDeleteRegistration } from "@/lib/storage/registrations";
-import { useStudentPhotos } from "@/lib/storage/students";
+import { useStudentPhotos, useUpdateStudent } from "@/lib/storage/students";
 import { useInstitutionName } from "@/lib/storage/institutions";
 import { useClasses } from "@/lib/storage/classes";
+import { resolveClassName } from "@/lib/bulk/bulk-student-import";
 import { useToast } from "@/components/ui/toast";
 import { LoadingBar } from "@/components/ui/loading-bar";
 import { ClipboardList, UserPlus, Search, Download, FileDown, Edit, Trash2, CheckCircle } from "lucide-react";
@@ -41,7 +42,7 @@ export default function RegistrationsPage() {
   const [showPdfModal, setShowPdfModal] = useState(false);
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
   const [editingReg, setEditingReg] = useState<Registration | null>(null);
-  const [editForm, setEditForm] = useState({ status: "" });
+  const [editForm, setEditForm] = useState({ status: "", className: "" });
   const [deletingReg, setDeletingReg] = useState<Registration | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [pageSize, setPageSize] = useState<number>(30);
@@ -54,6 +55,7 @@ export default function RegistrationsPage() {
   const { data: registrations = [], isFetching } = useRegistrations();
   const { data: allClasses = [] } = useClasses();
   const updateRegistrationMutation = useUpdateRegistration();
+  const updateStudentMutation = useUpdateStudent();
   const deleteRegistrationMutation = useDeleteRegistration();
 
   const classOptions = useMemo(() => {
@@ -158,39 +160,73 @@ export default function RegistrationsPage() {
   if (!mounted) return <RegistrationsSkeleton isDark={isDark} />;
 
   const handleEdit = (reg: Registration) => {
+    const knownNames = allClasses.map(c => c.name).filter(Boolean);
     setEditingReg(reg);
-    setEditForm({ status: reg.status });
+    setEditForm({
+      status: reg.status,
+      className: resolveClassName(reg.className || "", knownNames, reg.className || ""),
+    });
     setMenuOpenId(null);
   };
+
+  const isEditPending = updateRegistrationMutation.isPending || updateStudentMutation.isPending;
 
   const handleSaveEdit = async () => {
     if (!editingReg) return;
     const newStatus = editForm.status;
     const isApprove = newStatus === 'APPROVED';
-    await updateRegistrationMutation.mutateAsync({
-      id: editingReg.id,
-      data: {
-        status: newStatus as any,
-        paymentStatus: isApprove ? 'PAID' : 'PENDING',
-      },
-    });
-    toast("success", isBn ? "নিবন্ধন আপডেট হয়েছে" : "Registration updated");
-    setEditingReg(null);
-    setRefreshKey(k => k + 1);
+    const knownNames = allClasses.map(c => c.name).filter(Boolean);
+    const resolvedClass = resolveClassName(editForm.className, knownNames, "");
+    try {
+      if (resolvedClass && editingReg.studentId) {
+        await updateStudentMutation.mutateAsync({
+          id: editingReg.studentId,
+          data: { class: resolvedClass },
+        });
+      }
+      await updateRegistrationMutation.mutateAsync({
+        id: editingReg.id,
+        data: {
+          status: newStatus as any,
+          paymentStatus: isApprove ? 'PAID' : 'PENDING',
+          ...(resolvedClass ? { className: resolvedClass } : {}),
+        },
+      });
+      toast("success", isBn ? "নিবন্ধন আপডেট হয়েছে" : "Registration updated");
+      setEditingReg(null);
+      setRefreshKey(k => k + 1);
+    } catch (err: any) {
+      console.error("Update registration failed:", err);
+      toast("error", err?.message || (isBn ? "নিবন্ধন আপডেট ব্যর্থ হয়েছে" : "Failed to update registration"));
+    }
   };
 
   const handleApprove = async () => {
     if (!editingReg) return;
-    await updateRegistrationMutation.mutateAsync({
-      id: editingReg.id,
-      data: {
-        status: 'APPROVED',
-        paymentStatus: 'PAID',
-      },
-    });
-    toast("success", isBn ? "নিবন্ধন অনুমোদিত ও পরিশোধিত হয়েছে" : "Registration approved and marked as paid");
-    setEditingReg(null);
-    setRefreshKey(k => k + 1);
+    const knownNames = allClasses.map(c => c.name).filter(Boolean);
+    const resolvedClass = resolveClassName(editForm.className, knownNames, "");
+    try {
+      if (resolvedClass && editingReg.studentId) {
+        await updateStudentMutation.mutateAsync({
+          id: editingReg.studentId,
+          data: { class: resolvedClass },
+        });
+      }
+      await updateRegistrationMutation.mutateAsync({
+        id: editingReg.id,
+        data: {
+          status: 'APPROVED',
+          paymentStatus: 'PAID',
+          ...(resolvedClass ? { className: resolvedClass } : {}),
+        },
+      });
+      toast("success", isBn ? "নিবন্ধন অনুমোদিত ও পরিশোধিত হয়েছে" : "Registration approved and marked as paid");
+      setEditingReg(null);
+      setRefreshKey(k => k + 1);
+    } catch (err: any) {
+      console.error("Approve registration failed:", err);
+      toast("error", err?.message || (isBn ? "অনুমোদন ব্যর্থ হয়েছে" : "Approval failed"));
+    }
   };
 
   const handleBulkApprove = async () => {
@@ -484,18 +520,29 @@ export default function RegistrationsPage() {
                   <Input value={instName(editingReg.institutionName, editingReg.institutionId)} disabled className={cn("opacity-60", inputCls)} />
                 </div>
               </div>
-              <div>
-                <label className={`block text-[11px] mb-1.5 font-medium ${labelCls}`}>{isBn ? 'স্থিতি *' : 'Status *'}</label>
-                <Select
-                  options={[
-                    { label: 'PENDING', value: 'PENDING' },
-                    { label: 'APPROVED', value: 'APPROVED' },
-                    { label: 'REJECTED', value: 'REJECTED' },
-                  ]}
-                  value={editForm.status}
-                  onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}
-                  className={inputCls}
-                />
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className={`block text-[11px] mb-1.5 font-medium ${labelCls}`}>{isBn ? 'শ্রেণী' : 'Class'}</label>
+                  <Select
+                    options={classOptions.filter(o => o.value !== '')}
+                    value={editForm.className}
+                    onChange={(e) => setEditForm({ ...editForm, className: e.target.value })}
+                    className={inputCls}
+                  />
+                </div>
+                <div>
+                  <label className={`block text-[11px] mb-1.5 font-medium ${labelCls}`}>{isBn ? 'স্থিতি *' : 'Status *'}</label>
+                  <Select
+                    options={[
+                      { label: 'PENDING', value: 'PENDING' },
+                      { label: 'APPROVED', value: 'APPROVED' },
+                      { label: 'REJECTED', value: 'REJECTED' },
+                    ]}
+                    value={editForm.status}
+                    onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}
+                    className={inputCls}
+                  />
+                </div>
               </div>
               {editForm.status === 'APPROVED' && (
                 <div className={`rounded-md p-3 text-[11px] ${isDark ? "bg-green-500/10 text-green-400 border border-green-500/20" : "bg-green-50 text-green-700 border border-green-200"}`}>
@@ -508,11 +555,11 @@ export default function RegistrationsPage() {
                 {isBn ? 'বাতিল' : 'Cancel'}
               </button>
               {editingReg.status !== 'APPROVED' && (
-                <button onClick={handleApprove} className="px-4 py-2 rounded-md text-[13px] font-medium transition-all bg-green-600 text-white hover:bg-green-700">
+                <button onClick={handleApprove} disabled={isEditPending} className="px-4 py-2 rounded-md text-[13px] font-medium transition-all bg-green-600 text-white hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed">
                   {isBn ? 'অনুমোদন ও পরিশোধ' : 'Approve & Mark Paid'}
                 </button>
               )}
-              <button onClick={handleSaveEdit} className={`px-4 py-2 rounded-md text-[13px] font-medium transition-all ${"bg-brand-accent text-brand-accent-fg hover:opacity-90"}`}>
+              <button onClick={handleSaveEdit} disabled={isEditPending} className={`px-4 py-2 rounded-md text-[13px] font-medium transition-all disabled:opacity-50 disabled:cursor-not-allowed ${"bg-brand-accent text-brand-accent-fg hover:opacity-90"}`}>
                 {isBn ? 'সংরক্ষণ' : 'Save'}
               </button>
             </div>

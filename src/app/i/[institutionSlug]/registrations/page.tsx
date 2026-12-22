@@ -12,7 +12,8 @@ import { useToast } from "@/components/ui/toast";
 import { useInstitutionBySlug } from "@/lib/storage/institutions";
 import { useRegistrationsByInstitution, useCreateRegistration, useDeleteRegistration, useUpdateRegistration, generateGlobalRegistrationNumber } from "@/lib/storage/registrations";
 import { useExams } from "@/lib/storage/exams";
-import { useStudentsByInstitution, useCreateStudent, useUpdateStudent, useStudentById, fetchStudentIdsByInstitution, useStudentPhotos } from "@/lib/storage/students";
+import { useStudentsByInstitution, useCreateStudent, useUpdateStudent, fetchStudentById, fetchStudentIdsByInstitution, useStudentPhotos } from "@/lib/storage/students";
+import { resolveClassName } from "@/lib/bulk/bulk-student-import";
 import { useClasses } from "@/lib/storage/classes";
 import { useCurrentSession } from "@/lib/storage/sessions";
 import { notifySuperAdmins } from "@/lib/storage/notifications";
@@ -375,13 +376,13 @@ export default function InstitutionRegistrationsPage() {
     setEditingReg(reg);
     setEditPhotoDirty(false);
     setMenuOpenId(null);
-    // Find the student from the students list
+    setEditStep(1);
     const student = students.find(s => s.id === reg.studentId);
     if (student) {
       setEditStudentForm({
         englishName: student.firstName,
         banglaName: student.firstNameBn || "",
-        class: student.class,
+        class: resolveClassName(student.class, classNames, student.class),
         roll: student.roll,
         dateOfBirth: student.dateOfBirth || "",
         gender: student.gender || "MALE",
@@ -393,47 +394,70 @@ export default function InstitutionRegistrationsPage() {
       });
     } else {
       setEditStudentForm({
-        englishName: reg.studentName.split(" ")[0] || "",
+        englishName: reg.studentName || "",
         banglaName: "",
-        class: reg.className || "",
+        class: resolveClassName(reg.className || "", classNames, reg.className || ""),
         roll: "",
         dateOfBirth: "", gender: "MALE",
         fatherName: "", motherName: "", phone: "", address: "",
-        photo: "",
+        photo: photoMap[reg.studentId] || "",
       });
+      if (reg.studentId) {
+        fetchStudentById(reg.studentId).then((fetched) => {
+          if (!fetched) return;
+          setEditingReg((curr) => {
+            if (!curr || curr.id !== reg.id) return curr;
+            setEditStudentForm({
+              englishName: fetched.firstName,
+              banglaName: fetched.firstNameBn || "",
+              class: resolveClassName(fetched.class, classNames, fetched.class),
+              roll: fetched.roll,
+              dateOfBirth: fetched.dateOfBirth || "",
+              gender: fetched.gender || "MALE",
+              fatherName: fetched.fatherName || "",
+              motherName: fetched.motherName || "",
+              phone: fetched.phone || "",
+              address: fetched.address || "",
+              photo: photoMap[fetched.id] || fetched.photo || "",
+            });
+            return curr;
+          });
+        }).catch(() => {});
+      }
     }
-    setEditStep(1);
   };
 
   const handleSaveEdit = async () => {
     if (!editingReg) return;
+    const resolvedClass = resolveClassName(editStudentForm.class, classNames, "");
+    if (!editStudentForm.englishName.trim() || !resolvedClass) {
+      toast("error", isBn ? "নাম এবং শ্রেণী আবশ্যক" : "Name and class are required");
+      return;
+    }
     setSubmitting(true);
     try {
-      const student = students.find(s => s.id === editingReg.studentId);
-      if (student) {
-        await updateStudentMutation.mutateAsync({
-          id: student.id,
-          data: {
-            firstName: editStudentForm.englishName.trim().toUpperCase(),
-            firstNameBn: editStudentForm.banglaName.trim() || undefined,
-            class: editStudentForm.class,
-            roll: editStudentForm.roll.trim(),
-            dateOfBirth: editStudentForm.dateOfBirth,
-            gender: editStudentForm.gender,
-            fatherName: editStudentForm.fatherName.trim().toUpperCase(),
-            motherName: editStudentForm.motherName.trim().toUpperCase(),
-            phone: editStudentForm.phone.trim(),
-            address: capitalizeWords(editStudentForm.address.trim()),
-            ...(editPhotoDirty ? { photo: editStudentForm.photo || "" } : {}),
-          },
-        });
-      }
+      await updateStudentMutation.mutateAsync({
+        id: editingReg.studentId,
+        data: {
+          firstName: editStudentForm.englishName.trim().toUpperCase(),
+          firstNameBn: editStudentForm.banglaName.trim() || undefined,
+          class: resolvedClass,
+          roll: editStudentForm.roll.trim(),
+          dateOfBirth: editStudentForm.dateOfBirth,
+          gender: editStudentForm.gender,
+          fatherName: editStudentForm.fatherName.trim().toUpperCase(),
+          motherName: editStudentForm.motherName.trim().toUpperCase(),
+          phone: editStudentForm.phone.trim(),
+          address: capitalizeWords(editStudentForm.address.trim()),
+          ...(editPhotoDirty ? { photo: editStudentForm.photo || "" } : {}),
+        },
+      });
       toast("success", isBn ? "শিক্ষার্থী তথ্য আপডেট হয়েছে" : "Student data updated");
       setEditingReg(null);
       setRefreshKey(k => k + 1);
     } catch (err: any) {
       console.error("Update failed:", err);
-      toast("error", isBn ? "আপডেট ব্যর্থ হয়েছে। আবার চেষ্টা করুন।" : "Update failed. Please try again.");
+      toast("error", err?.message || (isBn ? "আপডেট ব্যর্থ হয়েছে। আবার চেষ্টা করুন।" : "Update failed. Please try again."));
     } finally {
       setSubmitting(false);
     }
@@ -1015,7 +1039,10 @@ export default function InstitutionRegistrationsPage() {
                   <div>
                     <label className={`block text-[11px] mb-1.5 font-medium ${labelCls}`}>{isBn ? 'শ্রেণী *' : 'Class *'}</label>
                     <Select
-                      options={[{ label: isBn ? 'শ্রেণী নির্বাচন' : 'Select class', value: '' }, ...classNames.map(c => ({ label: c, value: c }))]}
+                      options={[
+                        { label: isBn ? 'শ্রেণী নির্বাচন' : 'Select class', value: '' },
+                        ...Array.from(new Set([...classNames, ...(editStudentForm.class ? [editStudentForm.class] : [])])).map(c => ({ label: c, value: c })),
+                      ]}
                       value={editStudentForm.class}
                       onChange={(e) => setEditStudentForm({ ...editStudentForm, class: e.target.value })}
                       className={inputCls}

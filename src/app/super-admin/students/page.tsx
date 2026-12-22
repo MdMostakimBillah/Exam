@@ -13,8 +13,10 @@ import { useUrlSearchSync } from "@/hooks/use-url-search";
 import { PdfExportModal, type PdfColumn } from "@/components/ui/pdf-export-modal";
 import { useStudents, useUpdateStudent, useDeleteStudent, useStudentPhotos } from "@/lib/storage/students";
 import { useInstitutions, useInstitutionName } from "@/lib/storage/institutions";
+import { useClasses } from "@/lib/storage/classes";
 import { useCurrentSession } from "@/lib/storage/sessions";
 import { useStudentRegistrationMeta, normalizeRegistrationStatus, type StudentRegistrationMeta } from "@/lib/storage/registrations";
+import { resolveClassName } from "@/lib/bulk/bulk-student-import";
 import { useToast } from "@/components/ui/toast";
 import { Users, UserPlus, UserCog, Search, Download, GraduationCap, UserCheck, FileDown, Edit, Trash2 } from "lucide-react";
 import { TableActionMenu, TableActionItem } from "@/components/ui/table-action-menu";
@@ -63,10 +65,22 @@ export default function StudentsPage() {
   const { data: students = [], isLoading: studentsLoading, isFetching: studentsFetching } = useStudents(sessionId);
   const isInitialLoading = studentsLoading || (studentsFetching && students.length === 0);
   const { data: institutions = [] } = useInstitutions();
+  const { data: allClasses = [] } = useClasses();
   const { data: regMeta = [] } = useStudentRegistrationMeta(sessionId);
   const updateStudentMutation = useUpdateStudent();
   const deleteStudentMutation = useDeleteStudent();
-  const classes = useMemo(() => [...new Set(students.map(s => s.class))], [students]);
+  const classes = useMemo(() => [...new Set(students.map(s => s.class).filter(Boolean))], [students]);
+  const editableClassOptions = useMemo(() => {
+    const names = new Set<string>();
+    for (const c of allClasses) {
+      if (c.name?.trim()) names.add(c.name.trim());
+    }
+    for (const c of classes) {
+      if (c?.trim()) names.add(c.trim());
+    }
+    if (editForm.class?.trim()) names.add(editForm.class.trim());
+    return Array.from(names).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  }, [allClasses, classes, editForm.class]);
   const instName = useInstitutionName();
   const institutionMap = useMemo(() => new Map(institutions.map(i => [i.id, instName(i.name, i.id)])), [institutions, instName]);
   const getInstitutionName = useCallback((id: string) => institutionMap.get(id) || 'Unknown', [institutionMap]);
@@ -226,12 +240,13 @@ export default function StudentsPage() {
 
   const handleEdit = (student: Student) => {
     setEditingStudent(student);
+    const knownNames = allClasses.map(c => c.name).filter(Boolean);
     setEditForm({
       firstName: student.firstName || "",
       lastName: student.lastName || "",
       fatherName: student.fatherName || "",
       motherName: student.motherName || "",
-      class: student.class,
+      class: resolveClassName(student.class, knownNames, student.class),
       section: student.section,
       roll: student.roll,
       status: student.status,
@@ -241,22 +256,33 @@ export default function StudentsPage() {
 
   const handleSaveEdit = async () => {
     if (!editingStudent) return;
-    await updateStudentMutation.mutateAsync({
-      id: editingStudent.id,
-      data: {
-        firstName: editForm.firstName.trim().toUpperCase(),
-        lastName: editForm.lastName.trim().toUpperCase(),
-        fatherName: editForm.fatherName.trim().toUpperCase(),
-        motherName: editForm.motherName.trim().toUpperCase(),
-        class: editForm.class,
-        section: editForm.section,
-        roll: editForm.roll.trim(),
-        status: editForm.status as any,
-      },
-    });
-    toast("success", isBn ? "শিক্ষার্থী আপডেট হয়েছে" : "Student updated");
-    setEditingStudent(null);
-    setRefreshKey(k => k + 1);
+    const knownNames = allClasses.map(c => c.name).filter(Boolean);
+    const resolvedClass = resolveClassName(editForm.class, knownNames, "");
+    if (!editForm.firstName.trim() || !resolvedClass) {
+      toast("error", isBn ? "নাম এবং শ্রেণী আবশ্যক" : "Name and class are required");
+      return;
+    }
+    try {
+      await updateStudentMutation.mutateAsync({
+        id: editingStudent.id,
+        data: {
+          firstName: editForm.firstName.trim().toUpperCase(),
+          lastName: editForm.lastName.trim().toUpperCase(),
+          fatherName: editForm.fatherName.trim().toUpperCase(),
+          motherName: editForm.motherName.trim().toUpperCase(),
+          class: resolvedClass,
+          section: editForm.section.trim(),
+          roll: editForm.roll.trim(),
+          status: editForm.status as any,
+        },
+      });
+      toast("success", isBn ? "শিক্ষার্থী আপডেট হয়েছে" : "Student updated");
+      setEditingStudent(null);
+      setRefreshKey(k => k + 1);
+    } catch (err: any) {
+      console.error("Update student failed:", err);
+      toast("error", err?.message || (isBn ? "শিক্ষার্থী আপডেট ব্যর্থ হয়েছে" : "Failed to update student"));
+    }
   };
 
   const handleDelete = async () => {
@@ -589,7 +615,12 @@ export default function StudentsPage() {
                   </div>
                   <div>
                     <label className={`block text-[11px] mb-1.5 font-medium ${labelCls}`}>{isBn ? 'শ্রেণী' : 'Class'}</label>
-                    <Input value={editForm.class} onChange={(e) => setEditForm({ ...editForm, class: e.target.value })} className={inputCls} />
+                    <Select
+                      options={editableClassOptions.map(c => ({ label: c, value: c }))}
+                      value={editForm.class}
+                      onChange={(e) => setEditForm({ ...editForm, class: e.target.value })}
+                      className={inputCls}
+                    />
                   </div>
                   <div>
                     <label className={`block text-[11px] mb-1.5 font-medium ${labelCls}`}>{isBn ? 'শাখা' : 'Section'}</label>
@@ -617,7 +648,7 @@ export default function StudentsPage() {
                 <button onClick={() => setEditingStudent(null)} className={`px-4 py-2 rounded-md text-[13px] font-medium transition-all ${isDark ? "bg-white/[0.06] text-zinc-300 hover:bg-white/[0.1]" : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200"}`}>
                   {isBn ? 'বাতিল' : 'Cancel'}
                 </button>
-                <button onClick={handleSaveEdit} className={`px-4 py-2 rounded-md text-[13px] font-medium transition-all ${"bg-brand-accent text-brand-accent-fg hover:opacity-90"}`}>
+                <button onClick={handleSaveEdit} disabled={updateStudentMutation.isPending} className={`px-4 py-2 rounded-md text-[13px] font-medium transition-all disabled:opacity-50 disabled:cursor-not-allowed ${"bg-brand-accent text-brand-accent-fg hover:opacity-90"}`}>
                   {isBn ? 'সংরক্ষণ' : 'Save'}
                 </button>
               </div>

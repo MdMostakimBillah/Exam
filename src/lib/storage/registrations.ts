@@ -16,7 +16,9 @@ const REGISTRATION_COLUMNS = 'id,session_id,application_id,registration_number,s
  * Reads therefore prefer the live student name and only fall back to the
  * stored copy when the student row is not visible (or missing).
  */
-const REGISTRATION_SELECT = `${REGISTRATION_COLUMNS},student:students(first_name,last_name,photo_url)`;
+const REGISTRATION_SELECT = `${REGISTRATION_COLUMNS},student:students(first_name,last_name,class,photo_url)`;
+// Lightweight list select: includes live student name & class without multi-KB photo_url
+const REGISTRATION_LIST_SELECT = `${REGISTRATION_COLUMNS},student:students(first_name,last_name,class)`;
 
 const DEFAULT_PAGE_SIZE = 20;
 
@@ -25,6 +27,7 @@ function mapRegistration(data: any): Registration {
   const liveName = student
     ? `${student.first_name ?? ''} ${student.last_name ?? ''}`.trim()
     : '';
+  const liveClass = student?.class ? String(student.class).trim() : '';
   return {
     id: data.id,
     sessionId: data.session_id,
@@ -37,7 +40,7 @@ function mapRegistration(data: any): Registration {
     institutionName: data.institution_name ? String(data.institution_name).toUpperCase() : data.institution_name,
     examId: data.exam_id,
     examName: data.exam_name,
-    className: data.class_name,
+    className: liveClass || data.class_name,
     status: data.status,
     paymentStatus: data.payment_status,
     studentPaymentStatus: data.student_payment_status || 'NOT_SUBMITTED',
@@ -172,7 +175,7 @@ export async function fetchAllRegistrationsByInstitution(institutionId: string, 
     const from = page * PAGE;
     const { data, error } = await supabase
       .from(SUPABASE_TABLE)
-      .select(REGISTRATION_COLUMNS)
+      .select(REGISTRATION_LIST_SELECT)
       .eq('session_id', sid)
       .eq('institution_id', institutionId)
       .order('created_at', { ascending: false })
@@ -199,7 +202,7 @@ export async function fetchAllRegistrations(sessionId?: string): Promise<Registr
     const from = page * PAGE;
     const { data, error } = await supabase
       .from(SUPABASE_TABLE)
-      .select(REGISTRATION_COLUMNS)
+      .select(REGISTRATION_LIST_SELECT)
       .eq('session_id', sid)
       .order('created_at', { ascending: false })
       .range(from, from + PAGE - 1);
@@ -486,7 +489,7 @@ export async function updateRegistration(id: string, data: Partial<Registration>
   if (data.paymentAmount !== undefined) u.payment_amount = data.paymentAmount;
   if (data.transactionId !== undefined) u.transaction_id = data.transactionId;
   const { data: result, error } = await supabase.from(SUPABASE_TABLE).update(u).eq('id', id).select(REGISTRATION_SELECT).single();
-  if (error) return undefined;
+  if (error) throw error;
   return mapRegistration(result);
 }
 

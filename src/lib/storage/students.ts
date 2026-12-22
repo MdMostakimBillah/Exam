@@ -22,6 +22,7 @@ const DEFAULT_PAGE_SIZE = 20;
  * `registrations.student_name`, which is covered first).
  */
 const STUDENT_NAME_COPY_TABLES = ['registrations', 'payments', 'results', 'certificates', 'admit_cards'];
+const STUDENT_CLASS_COPY_TABLES = ['registrations', 'results', 'certificates', 'admit_cards'] as const;
 
 async function syncStudentNameCopies(studentId: string, fullName: string): Promise<void> {
   const supabase = createClient();
@@ -32,6 +33,34 @@ async function syncStudentNameCopies(studentId: string, fullName: string): Promi
       if (error) console.warn(`[students] could not sync ${table}.student_name:`, error.message);
     }),
   );
+}
+
+/**
+ * Mirrors `students.class` into every table that snapshots `class_name`
+ * (Registrations, Results, Certificates, Admit Cards). Throws if updating
+ * `registrations` fails so callers never show a false success when a class
+ * switch did not reach the registration row.
+ */
+async function syncStudentClassCopies(studentId: string, className: string): Promise<void> {
+  const supabase = createClient();
+  const now = new Date().toISOString();
+  const results = await Promise.all(
+    STUDENT_CLASS_COPY_TABLES.map(async (table) => {
+      const { error } = await supabase
+        .from(table)
+        .update({ class_name: className, updated_at: now })
+        .eq('student_id', studentId);
+      return { table, error };
+    }),
+  );
+
+  for (const { table, error } of results) {
+    if (!error) continue;
+    if (table === 'registrations') {
+      throw new Error(`Failed to sync registration class: ${error.message}`);
+    }
+    console.warn(`[students] could not sync ${table}.class_name:`, error.message);
+  }
 }
 
 function mapStudent(data: any): Student {
@@ -256,10 +285,10 @@ export async function updateStudent(id: string, data: Partial<Student>): Promise
   if (data.firstNameBn !== undefined) u.first_name_bn = data.firstNameBn;
   if (data.lastNameBn !== undefined) u.last_name_bn = data.lastNameBn;
   if (data.studentId !== undefined) u.student_id = data.studentId;
-  if (data.class !== undefined) u.class = data.class;
+  if (data.class !== undefined) u.class = String(data.class).trim();
   if (data.section !== undefined) u.section = data.section;
   if (data.roll !== undefined) u.roll = data.roll;
-  if (data.dateOfBirth !== undefined) u.date_of_birth = data.dateOfBirth;
+  if (data.dateOfBirth !== undefined) u.date_of_birth = data.dateOfBirth || null;
   if (data.gender !== undefined) u.gender = data.gender;
   if (data.fatherName !== undefined) u.father_name = data.fatherName ? String(data.fatherName).trim().toUpperCase() : data.fatherName;
   if (data.motherName !== undefined) u.mother_name = data.motherName ? String(data.motherName).trim().toUpperCase() : data.motherName;
@@ -268,14 +297,21 @@ export async function updateStudent(id: string, data: Partial<Student>): Promise
   if (data.photo !== undefined) u.photo_url = data.photo;
   if (data.status !== undefined) u.status = data.status;
   const { data: result, error } = await supabase.from(SUPABASE_TABLE).update(u).eq('id', id).select(STUDENT_COLUMNS).single();
-  if (error) return undefined;
+  if (error) throw error;
 
-  // Keep the name copies stored on Registrations/Payments/Results/Certificates/
-  // Admit Cards in step with the edit — otherwise those pages keep showing the
-  // name the student had before this change.
+  // Keep the name and class copies stored on Registrations/Payments/Results/
+  // Certificates/Admit Cards in step with the edit — otherwise those pages
+  // keep showing the values the student had before this change.
+  const syncTasks: Promise<void>[] = [];
   if (data.firstName !== undefined || data.lastName !== undefined) {
     const fullName = `${result.first_name ?? ''} ${result.last_name ?? ''}`.trim();
-    await syncStudentNameCopies(id, fullName);
+    syncTasks.push(syncStudentNameCopies(id, fullName));
+  }
+  if (data.class !== undefined && result.class) {
+    syncTasks.push(syncStudentClassCopies(id, String(result.class).trim()));
+  }
+  if (syncTasks.length > 0) {
+    await Promise.all(syncTasks);
   }
 
   return mapStudent(result);
@@ -878,16 +914,9 @@ export function useUpdateStudent() {
       if (variables?.data?.photo !== undefined) {
         invalidateStudentPhotoCache(variables.id);
       }
-      qc.invalidateQueries({ queryKey: ['students'] });
-      // Registration/Payment/Result/Certificate/Admit-card rows display the
-      // student's name — refetch them too so an edit here shows up on those
-      // pages without a manual refresh.
-      qc.invalidateQueries({ queryKey: ['registrations'] });
-      qc.invalidateQueries({ queryKey: ['payments'] });
-      qc.invalidateQueries({ queryKey: ['results'] });
-      qc.invalidateQueries({ queryKey: ['certificates'] });
-      qc.invalidateQueries({ queryKey: ['admit_cards'] });
-      qc.invalidateQueries({ queryKey: ['admit-cards'] });
+      // Invalidate all student & mirrored registration/result/admit-card/count queries
+      // so class, name, or status edits propagate everywhere without a reload.
+      invalidateStudentRelatedQueries(qc);
     },
   });
 }

@@ -589,6 +589,7 @@ export default function BulkUpdateStudentsPage() {
               status: v.normalizedStatus,
               newPhoto: undefined,
               photoAction: "keep",
+              classOutOfSync: false,
               original: {
                 studentName: d.studentName.trim().toUpperCase(),
                 studentNameBn: d.studentNameBn.trim(),
@@ -611,12 +612,14 @@ export default function BulkUpdateStudentsPage() {
         await Promise.all([
           qc.invalidateQueries({ queryKey: ["students"] }),
           qc.invalidateQueries({ queryKey: ["registrations"] }),
+          qc.invalidateQueries({ queryKey: ["registration-class-names"] }),
           qc.invalidateQueries({ queryKey: ["payments"] }),
           qc.invalidateQueries({ queryKey: ["results"] }),
           qc.invalidateQueries({ queryKey: ["certificates"] }),
           qc.invalidateQueries({ queryKey: ["admit_cards"] }),
           qc.invalidateQueries({ queryKey: ["admit-cards"] }),
           qc.invalidateQueries({ queryKey: ["dashboard"] }),
+          qc.invalidateQueries({ queryKey: ["institutions"] }),
         ]);
 
         toast(
