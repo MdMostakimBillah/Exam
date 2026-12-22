@@ -16,6 +16,7 @@ export interface CustomPdfColumn {
   key: string;
   header: string;
   defaultValue: string;
+  minCellWidth?: number;
 }
 
 interface PdfExportModalProps {
@@ -43,6 +44,10 @@ interface PdfExportModalProps {
   customColumns?: CustomPdfColumn[];
   /** Called when custom columns are added or removed. */
   onCustomColumnsChange?: (cols: CustomPdfColumn[]) => void;
+  /** Default orientation when opening modal. */
+  defaultOrientation?: "portrait" | "landscape";
+  /** Optional minimum body row height in mm (e.g. for signature sheets). */
+  minRowHeight?: number;
   /** Optional custom filename for the downloaded PDF. */
   fileName?: string;
 }
@@ -64,6 +69,8 @@ export function PdfExportModal({
   hasSummaryRow = false,
   customColumns: controlledCustomColumns,
   onCustomColumnsChange,
+  defaultOrientation = "landscape",
+  minRowHeight,
   fileName,
 }: PdfExportModalProps) {
   const { theme } = useTheme();
@@ -85,7 +92,7 @@ export function PdfExportModal({
   const resolvedLogoText = logoText || brand.brandShort || "BMA";
 
   const [title, setTitle] = useState(defaultTitle);
-  const [orientation, setOrientation] = useState<"portrait" | "landscape">("landscape");
+  const [orientation, setOrientation] = useState<"portrait" | "landscape">(defaultOrientation);
   const [withPhotos, setWithPhotos] = useState(true);
   const [internalCustomColumns, setInternalCustomColumns] = useState<CustomPdfColumn[]>([]);
   const [newColHeader, setNewColHeader] = useState("");
@@ -102,10 +109,15 @@ export function PdfExportModal({
     [customColumns, onCustomColumnsChange]
   );
 
-  const mergedColumns = useMemo<PdfColumn[]>(
+  const mergedColumns = useMemo<(PdfColumn & { minCellWidth?: number })[]>(
     () => [
       ...allColumns,
-      ...customColumns.map((c) => ({ header: c.header, key: c.key, visible: true })),
+      ...customColumns.map((c) => ({
+        header: c.header,
+        key: c.key,
+        visible: true,
+        minCellWidth: c.minCellWidth,
+      })),
     ],
     [allColumns, customColumns]
   );
@@ -221,7 +233,11 @@ export function PdfExportModal({
     generatePdf({
       title,
       subtitle,
-      columns: activeColumns.map((c) => ({ header: c.header, key: c.key })),
+      columns: activeColumns.map((c) => ({
+        header: c.header,
+        key: c.key,
+        minCellWidth: c.minCellWidth,
+      })),
       data: resolvedData,
       orientation,
       companyName: resolvedCompany,
@@ -234,11 +250,12 @@ export function PdfExportModal({
       imageKey: withPhotos && photosAvailable ? imageKey : undefined,
       imageHeader: imageHeader || (isBn ? 'ছবি' : 'Photo'),
       hasSummaryRow,
+      minRowHeight,
       fileName,
     });
     onClose();
   }, [title, subtitle, activeColumns, resolvedData, orientation, resolvedCompany, resolvedSubtitle, resolvedLogo, resolvedLogoText, onClose,
-      pal.hex, withPhotos, photosAvailable, imageKey, imageHeader, isBn, hasSummaryRow, fileName,
+      pal.hex, withPhotos, photosAvailable, imageKey, imageHeader, isBn, hasSummaryRow, minRowHeight, fileName,
       branding?.brandWatermark, branding?.brandShort]);
 
   if (!open) return null;

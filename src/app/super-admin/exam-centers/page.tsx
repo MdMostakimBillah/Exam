@@ -24,7 +24,7 @@ import {
   buildCenterWisePdfSections,
 } from "@/lib/reports/center-class-report";
 import { useCurrentSession } from "@/lib/storage/sessions";
-import { School, Plus, Pencil, Trash2, FileDown, BarChart3, Loader2 } from "lucide-react";
+import { School, Plus, Pencil, Trash2, FileDown, BarChart3, Loader2, ClipboardCheck } from "lucide-react";
 import { useTheme } from "@/contexts/theme-context";
 import { useLang } from "@/contexts/language-context";
 
@@ -331,7 +331,7 @@ export default function ExamCentersPage() {
                 <TableHead className={`text-[10px] font-medium uppercase tracking-wider ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'বরাদ্দ' : 'Allocated'}</TableHead>
                 <TableHead className={`text-[10px] font-medium uppercase tracking-wider ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'অবশিষ্ট' : 'Available'}</TableHead>
                 <TableHead className={`text-[10px] font-medium uppercase tracking-wider ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>{isBn ? 'ব্যবহার' : 'Occupancy'}</TableHead>
-                <TableHead className={`w-[128px]`} />
+                <TableHead className={`w-[156px]`} />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -375,6 +375,13 @@ export default function ExamCentersPage() {
                       >
                         <FileDown className="h-3.5 w-3.5" />
                       </button>
+                      <Link
+                        href={`/super-admin/reports?tab=attendance&center=${c.id}${examFilter ? `&exam=${examFilter}` : ''}#center-attendance`}
+                        className={`h-7 w-7 rounded-md flex items-center justify-center transition-colors ${isDark ? 'hover:bg-white/[0.08] text-zinc-400 hover:text-white' : 'hover:bg-zinc-100 text-zinc-500 hover:text-zinc-900'}`}
+                        title={isBn ? 'উপস্থিতি ও স্বাক্ষর শীট' : 'Attendance & Signature Sheet'}
+                      >
+                        <ClipboardCheck className="h-3.5 w-3.5" />
+                      </Link>
                       <Link
                         href={`/super-admin/reports?center=${c.id}${examFilter ? `&exam=${examFilter}` : ''}#institution-class-wise`}
                         className={`h-7 w-7 rounded-md flex items-center justify-center transition-colors ${isDark ? 'hover:bg-white/[0.08] text-zinc-400' : 'hover:bg-zinc-100 text-zinc-500'}`}

@@ -1,6 +1,8 @@
 export interface PdfColumn {
   header: string;
   key: string;
+  /** Optional minimum column width in mm (useful for handwritten signature columns). */
+  minCellWidth?: number;
 }
 
 export interface PdfSection {
@@ -10,6 +12,8 @@ export interface PdfSection {
   data: Record<string, string | number>[];
   /** Treat the last row of `data` as a summary / Grand Total row (blank #, bold text). */
   hasSummaryRow?: boolean;
+  /** Optional minimum body row height in mm (e.g. 11mm for attendance signature sheets). */
+  minRowHeight?: number;
 }
 
 export interface GeneratePdfOptions {
@@ -37,6 +41,8 @@ export interface GeneratePdfOptions {
   imageHeader?: string;
   /** Treat the last row of `data` as a summary / Grand Total row (blank #, bold text). */
   hasSummaryRow?: boolean;
+  /** Optional minimum body row height in mm (e.g. 11mm for attendance signature sheets). */
+  minRowHeight?: number;
   /** Optional download filename (with or without .pdf). */
   fileName?: string;
 }
@@ -53,6 +59,8 @@ export interface GenerateMultiSectionPdfOptions {
   watermarkText?: string;
   imageKey?: string;
   imageHeader?: string;
+  /** Optional minimum body row height in mm applied to sections that don't override it. */
+  minRowHeight?: number;
   /** Optional download filename (with or without .pdf). */
   fileName?: string;
 }
@@ -658,7 +666,7 @@ async function renderPdfSection(
     imageHeader,
   } = ctx;
 
-  const { title, subtitle, columns, data, hasSummaryRow = false } = section;
+  const { title, subtitle, columns, data, hasSummaryRow = false, minRowHeight } = section;
   const FONT = FONT_NAME;
   const primary = pal.rgb;
   const textDark: Rgb = [30, 30, 30];
@@ -837,10 +845,11 @@ async function renderPdfSection(
   const firstDataCol = withImage ? 2 : 1;
   columns.forEach((c, i) => {
     const isCustomBlank = c.key.startsWith("custom_");
+    const minW = c.minCellWidth ?? (isCustomBlank ? (minRowHeight ? 28 : 20) : undefined);
     columnStyles[firstDataCol + i] = {
       halign: isPdfCenteredKey(c.key) ? "center" : "left",
       valign: "middle",
-      ...(isCustomBlank ? { minCellWidth: 20 } : {}),
+      ...(minW ? { minCellWidth: minW } : {}),
     };
   });
 
@@ -855,7 +864,8 @@ async function renderPdfSection(
       (max, row) => Math.max(max, doc.getTextWidth(String(row[c.key] ?? ""))),
       0
     );
-    return Math.max(headerW, bodyW, c.key.startsWith("custom_") ? 18 : 0);
+    const customFloor = c.minCellWidth ?? (c.key.startsWith("custom_") ? (minRowHeight ? 26 : 18) : 0);
+    return Math.max(headerW, bodyW, customFloor);
   });
   const fixedWidth = 10 + (withImage ? 16 : 0); // # column (+ photo column)
   const availableWidth = pageWidth - 28 - fixedWidth;
@@ -864,6 +874,8 @@ async function renderPdfSection(
     PADDING_STEPS.find((p) =>
       measuredNatural.reduce((sum, w) => sum + w + 2 * p, 0) <= availableWidth
     ) ?? PADDING_STEPS[PADDING_STEPS.length - 1];
+
+  const resolvedMinCellHeight = Math.max(withImage ? 16 : 0, minRowHeight || 0);
 
   autoTable(doc, {
     startY: yPos,
@@ -888,7 +900,10 @@ async function renderPdfSection(
       valign: "middle",
     },
     columnStyles,
-    bodyStyles: { valign: "middle", ...(withImage ? { minCellHeight: 16 } : {}) },
+    bodyStyles: {
+      valign: "middle",
+      ...(resolvedMinCellHeight > 0 ? { minCellHeight: resolvedMinCellHeight } : {}),
+    },
     margin: { left: 14, right: 14 },
     willDrawPage: (hookData: any) => {
       if (hookData.pageNumber > 1) drawWatermark(doc, pageWidth, pageHeight, wmImg, wmText);
@@ -1007,6 +1022,7 @@ export async function generatePdf(options: GeneratePdfOptions) {
         columns: options.columns,
         data: options.data,
         hasSummaryRow: options.hasSummaryRow,
+        minRowHeight: options.minRowHeight,
       },
     ],
     orientation: options.orientation,
@@ -1019,6 +1035,7 @@ export async function generatePdf(options: GeneratePdfOptions) {
     watermarkText: options.watermarkText,
     imageKey: options.imageKey,
     imageHeader: options.imageHeader,
+    minRowHeight: options.minRowHeight,
     fileName: options.fileName,
   });
 }
@@ -1076,7 +1093,12 @@ export async function generateMultiSectionPdf(options: GenerateMultiSectionPdfOp
   };
 
   for (let i = 0; i < sections.length; i++) {
-    await renderPdfSection(ctx, sections[i], i === 0);
+    const s = sections[i];
+    await renderPdfSection(
+      ctx,
+      { ...s, minRowHeight: s.minRowHeight ?? options.minRowHeight },
+      i === 0
+    );
   }
 
   doc.save(normalizePdfFileName(fileName, sections[0].title, dateStr));
