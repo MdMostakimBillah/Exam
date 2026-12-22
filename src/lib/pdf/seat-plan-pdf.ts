@@ -23,12 +23,15 @@ export interface SeatPlanStudent {
   classRoll?: string;
 }
 
+export type SeatPlanDensity = "compact-40" | "compact-36" | "standard-21";
+
 export interface SeatPlanPdfOptions {
   students: SeatPlanStudent[];
   className: string;
   sessionName?: string;
   genderFilter?: string; // e.g. "MALE", "FEMALE", or "" for All
   institutionFilter?: string; // institution display name when filtered
+  density?: SeatPlanDensity;
   companyName?: string;
   companySubtitle?: string;
   logo?: string;
@@ -38,6 +41,138 @@ export interface SeatPlanPdfOptions {
   watermarkText?: string;
   lang?: "en" | "bn";
 }
+
+interface SeatCardLayoutSpec {
+  cols: number;
+  rows: number;
+  cardW: number;
+  cardH: number;
+  gapX: number;
+  gapY: number;
+  marginLeft: number;
+  gridStartY: number;
+  stripH: number;
+  stripClassPt: number;
+  stripGenderPt: number;
+  stripTextOffsetY: number;
+  photoX: number;
+  photoY: number;
+  photoW: number;
+  photoH: number;
+  idY: number;
+  idPt: number;
+  textX: number;
+  rollY: number;
+  rollLabelPt: number;
+  rollValPt: number;
+  regY: number;
+  regLabelPt: number;
+  regValPt: number;
+  nameY: number;
+  namePt: number;
+  instY: number;
+  instLineStep: number;
+  instPt: number;
+}
+
+const SEAT_PLAN_LAYOUTS: Record<SeatPlanDensity, SeatCardLayoutSpec> = {
+  "compact-40": {
+    cols: 4,
+    rows: 10,
+    cardW: 48,
+    cardH: 25.5,
+    gapX: 2,
+    gapY: 1.5,
+    marginLeft: 6, // (210 - (4 * 48 + 3 * 2)) / 2 = 6mm
+    gridStartY: 18.5,
+    stripH: 3.8,
+    stripClassPt: 5.5,
+    stripGenderPt: 5,
+    stripTextOffsetY: 2.8,
+    photoX: 1.6,
+    photoY: 4.6,
+    photoW: 12.5,
+    photoH: 15,
+    idY: 22.8,
+    idPt: 4.2,
+    textX: 15.6,
+    rollY: 8.4,
+    rollLabelPt: 5.5,
+    rollValPt: 9,
+    regY: 11.9,
+    regLabelPt: 5.2,
+    regValPt: 5.8,
+    nameY: 15.4,
+    namePt: 6.2,
+    instY: 18.7,
+    instLineStep: 2.9,
+    instPt: 5.2,
+  },
+  "compact-36": {
+    cols: 4,
+    rows: 9,
+    cardW: 48,
+    cardH: 28,
+    gapX: 2,
+    gapY: 1.8,
+    marginLeft: 6,
+    gridStartY: 18.5,
+    stripH: 4.2,
+    stripClassPt: 5.8,
+    stripGenderPt: 5.2,
+    stripTextOffsetY: 3.1,
+    photoX: 1.8,
+    photoY: 5.2,
+    photoW: 13.5,
+    photoH: 16.5,
+    idY: 24.8,
+    idPt: 4.4,
+    textX: 16.8,
+    rollY: 9.2,
+    rollLabelPt: 5.8,
+    rollValPt: 9.5,
+    regY: 13,
+    regLabelPt: 5.5,
+    regValPt: 6,
+    nameY: 16.9,
+    namePt: 6.5,
+    instY: 20.5,
+    instLineStep: 3.1,
+    instPt: 5.4,
+  },
+  "standard-21": {
+    cols: 3,
+    rows: 7,
+    cardW: 63,
+    cardH: 36,
+    gapX: 3.5,
+    gapY: 2.4,
+    marginLeft: 7,
+    gridStartY: 19,
+    stripH: 5,
+    stripClassPt: 6.5,
+    stripGenderPt: 6,
+    stripTextOffsetY: 3.7,
+    photoX: 2.5,
+    photoY: 6.5,
+    photoW: 18,
+    photoH: 22,
+    idY: 32,
+    idPt: 5,
+    textX: 22.5,
+    rollY: 10.8,
+    rollLabelPt: 6.5,
+    rollValPt: 11.5,
+    regY: 15.2,
+    regLabelPt: 6.5,
+    regValPt: 7,
+    nameY: 19.8,
+    namePt: 7.5,
+    instY: 24.2,
+    instLineStep: 3.4,
+    instPt: 6,
+  },
+};
 
 /**
  * Loads an image from a URL or data URL, crops/fits it to portrait proportions (width x height),
@@ -245,11 +380,8 @@ function drawPhotoPlaceholder(doc: any, x: number, y: number, w: number, h: numb
 
 /**
  * Exports Seat Plan as an A4 Portrait PDF.
- * Grid configuration:
- * - 3 columns per page
- * - 7 rows per page
- * - 21 student cards per page (>= 20 students per page)
- * - Sorted sequentially according to exam roll
+ * Defaults to a compact 4×10 grid (40 students per A4 page), sorted
+ * sequentially by exam roll.
  */
 export async function exportSeatPlanPdf(options: SeatPlanPdfOptions): Promise<void> {
   const { default: jsPDF } = await import("jspdf");
@@ -260,6 +392,7 @@ export async function exportSeatPlanPdf(options: SeatPlanPdfOptions): Promise<vo
     sessionName,
     genderFilter = "",
     institutionFilter = "",
+    density = "compact-40",
     companyName = "Bangladesh Madrasah Association",
     companySubtitle = "",
     logo,
@@ -323,20 +456,19 @@ export async function exportSeatPlanPdf(options: SeatPlanPdfOptions): Promise<vo
   await loadFont(doc);
 
   const pal = accentPalette(accent);
-  const primaryRgb = pal.rgb;
+  const spec = SEAT_PLAN_LAYOUTS[density] || SEAT_PLAN_LAYOUTS["compact-40"];
 
-  // Geometry: 3 columns x 7 rows = 21 cards per page
-  const COLS = 3;
-  const ROWS = 7;
-  const CARDS_PER_PAGE = COLS * ROWS; // 21
+  const COLS = spec.cols;
+  const ROWS = spec.rows;
+  const CARDS_PER_PAGE = COLS * ROWS;
   const totalPages = Math.max(1, Math.ceil(sorted.length / CARDS_PER_PAGE));
 
-  const CARD_W = 63;
-  const CARD_H = 36;
-  const GAP_X = 3.5;
-  const GAP_Y = 2.4;
-  const MARGIN_LEFT = 7; // (210 - (3 * 63 + 2 * 3.5)) / 2 = 7mm
-  const GRID_START_Y = 19;
+  const CARD_W = spec.cardW;
+  const CARD_H = spec.cardH;
+  const GAP_X = spec.gapX;
+  const GAP_Y = spec.gapY;
+  const MARGIN_LEFT = spec.marginLeft;
+  const GRID_START_Y = spec.gridStartY;
 
   for (let pageIdx = 0; pageIdx < totalPages; pageIdx++) {
     if (pageIdx > 0) doc.addPage("a4", "portrait");
@@ -408,7 +540,7 @@ export async function exportSeatPlanPdf(options: SeatPlanPdfOptions): Promise<vo
     doc.setLineWidth(0.25);
     doc.line(MARGIN_LEFT, 16.5, rightMargin, 16.5);
 
-    // 3. Render 3x7 Grid of Cards
+    // 3. Render Grid of Compact Seat Cards
     const pageStudents = sorted.slice(pageIdx * CARDS_PER_PAGE, (pageIdx + 1) * CARDS_PER_PAGE);
 
     for (let cIdx = 0; cIdx < pageStudents.length; cIdx++) {
@@ -421,38 +553,38 @@ export async function exportSeatPlanPdf(options: SeatPlanPdfOptions): Promise<vo
 
       // Card Background
       doc.setFillColor(255, 255, 255);
-      doc.roundedRect(cardX, cardY, CARD_W, CARD_H, 1, 1, "F");
+      doc.roundedRect(cardX, cardY, CARD_W, CARD_H, 0.8, 0.8, "F");
 
       // Top Strip inside Card (Class and Gender badge)
       doc.setFillColor(248, 250, 252);
-      doc.rect(cardX, cardY, CARD_W, 5, "F");
+      doc.rect(cardX, cardY, CARD_W, spec.stripH, "F");
 
       doc.setDrawColor(226, 232, 240);
       doc.setLineWidth(0.18);
-      doc.line(cardX, cardY + 5, cardX + CARD_W, cardY + 5);
+      doc.line(cardX, cardY + spec.stripH, cardX + CARD_W, cardY + spec.stripH);
 
       // Class badge (top-left)
       const classDisplay = `${isBn ? "শ্রেণী:" : "Class:"} ${student.className}`;
-      drawPdfText(doc, classDisplay, cardX + 2.5, cardY + 3.7, {
-        fontSize: 6.5,
+      drawPdfText(doc, classDisplay, cardX + spec.photoX, cardY + spec.stripTextOffsetY, {
+        fontSize: spec.stripClassPt,
         fontStyle: "bold",
         textColor: [71, 85, 105],
       });
 
       // Gender badge (top-right)
       const gBadge = genderBadgeText(student.gender, isBn);
-      drawPdfText(doc, gBadge, cardX + CARD_W - 2.5, cardY + 3.7, {
-        fontSize: 6,
+      drawPdfText(doc, gBadge, cardX + CARD_W - spec.photoX, cardY + spec.stripTextOffsetY, {
+        fontSize: spec.stripGenderPt,
         fontStyle: "normal",
         textColor: [100, 116, 139],
         align: "right",
       });
 
-      // Photo on Left (width: 18mm, height: 22mm)
-      const photoX = cardX + 2.5;
-      const photoY = cardY + 6.5;
-      const photoW = 18;
-      const photoH = 22;
+      // Photo on Left
+      const photoX = cardX + spec.photoX;
+      const photoY = cardY + spec.photoY;
+      const photoW = spec.photoW;
+      const photoH = spec.photoH;
 
       let photoDrawn = false;
       const rawPhoto = student.photo?.trim();
@@ -478,65 +610,65 @@ export async function exportSeatPlanPdf(options: SeatPlanPdfOptions): Promise<vo
       // Small Student ID below photo if available
       if (student.studentId) {
         doc.setFont(FONT_NAME, "normal");
-        doc.setFontSize(5);
+        doc.setFontSize(spec.idPt);
         doc.setTextColor(148, 163, 184);
-        const tid = truncateText(doc, student.studentId, photoW, 5, "normal");
-        doc.text(tid, photoX + photoW / 2, cardY + 32, { align: "center" });
+        const tid = truncateText(doc, student.studentId, photoW, spec.idPt, "normal");
+        doc.text(tid, photoX + photoW / 2, cardY + spec.idY, { align: "center" });
       }
 
-      // Right Column Content (X: cardX + 22.5 to cardX + CARD_W - 2.5, width: 38mm)
-      const textX = cardX + 22.5;
-      const maxTextW = 38;
+      // Right Column Content
+      const textX = cardX + spec.textX;
+      const maxTextW = CARD_W - spec.textX - spec.photoX;
 
       // 1. Roll Number (Prominent!)
       const rollLabel = isBn ? "রোল:" : "ROLL:";
-      drawPdfText(doc, rollLabel, textX, cardY + 10.8, {
-        fontSize: 6.5,
+      drawPdfText(doc, rollLabel, textX, cardY + spec.rollY, {
+        fontSize: spec.rollLabelPt,
         fontStyle: "bold",
         textColor: [100, 116, 139],
       });
 
       doc.setFont(FONT_NAME, "bold");
-      doc.setFontSize(6.5);
+      doc.setFontSize(spec.rollLabelPt);
       const rollLabelW = doc.getTextWidth(rollLabel + " ");
 
       doc.setFont(FONT_NAME, "bold");
-      doc.setFontSize(11.5);
+      doc.setFontSize(spec.rollValPt);
       doc.setTextColor(15, 23, 42);
-      doc.text(student.roll, textX + rollLabelW, cardY + 10.8);
+      doc.text(student.roll, textX + rollLabelW, cardY + spec.rollY);
 
       // 2. Registration Number
       const regLabel = isBn ? "রেজি:" : "Reg:";
-      drawPdfText(doc, regLabel, textX, cardY + 15.2, {
-        fontSize: 6.5,
+      drawPdfText(doc, regLabel, textX, cardY + spec.regY, {
+        fontSize: spec.regLabelPt,
         fontStyle: "normal",
         textColor: [100, 116, 139],
       });
 
       doc.setFont(FONT_NAME, "normal");
-      doc.setFontSize(6.5);
+      doc.setFontSize(spec.regLabelPt);
       const regLabelW = doc.getTextWidth(regLabel + " ");
 
       doc.setFont(FONT_NAME, "bold");
-      doc.setFontSize(7);
+      doc.setFontSize(spec.regValPt);
       doc.setTextColor(30, 41, 59);
-      doc.text(student.regNumber || "-", textX + regLabelW, cardY + 15.2);
+      doc.text(truncateText(doc, student.regNumber || "-", Math.max(10, maxTextW - regLabelW), spec.regValPt, "bold"), textX + regLabelW, cardY + spec.regY);
 
       // 3. Student Name (with HarfBuzz Bengali shaper)
       const studentName = student.name.trim();
-      const safeName = truncateText(doc, studentName, maxTextW, 7.5, "bold");
-      drawPdfText(doc, safeName, textX, cardY + 19.8, {
-        fontSize: 7.5,
+      const safeName = truncateText(doc, studentName, maxTextW, spec.namePt, "bold");
+      drawPdfText(doc, safeName, textX, cardY + spec.nameY, {
+        fontSize: spec.namePt,
         fontStyle: "bold",
         textColor: [15, 23, 42],
       });
 
       // 4. Institution Name (up to 2 wrapped lines)
       const instName = student.institution || "—";
-      const instLines = splitTextToFit(doc, instName, maxTextW, 6, 2);
+      const instLines = splitTextToFit(doc, instName, maxTextW, spec.instPt, 2);
       for (let lIdx = 0; lIdx < instLines.length; lIdx++) {
-        drawPdfText(doc, instLines[lIdx], textX, cardY + 24.2 + lIdx * 3.4, {
-          fontSize: 6,
+        drawPdfText(doc, instLines[lIdx], textX, cardY + spec.instY + lIdx * spec.instLineStep, {
+          fontSize: spec.instPt,
           fontStyle: "normal",
           textColor: [71, 85, 105],
         });
@@ -545,7 +677,7 @@ export async function exportSeatPlanPdf(options: SeatPlanPdfOptions): Promise<vo
       // Card Outer Border (clean cut-ready line)
       doc.setDrawColor(203, 213, 225);
       doc.setLineWidth(0.2);
-      doc.roundedRect(cardX, cardY, CARD_W, CARD_H, 1, 1, "S");
+      doc.roundedRect(cardX, cardY, CARD_W, CARD_H, 0.8, 0.8, "S");
     }
 
     // 4. Footer
@@ -567,7 +699,7 @@ export async function exportSeatPlanPdf(options: SeatPlanPdfOptions): Promise<vo
 
     // Footer Center: Total Count
     doc.text(
-      `${isBn ? "মোট শিক্ষার্থী:" : "Total Students:"} ${sorted.length} · (21 ${isBn ? "প্রতি পৃষ্ঠায়" : "/ page"})`,
+      `${isBn ? "মোট শিক্ষার্থী:" : "Total Students:"} ${sorted.length} · (${CARDS_PER_PAGE} ${isBn ? "প্রতি পৃষ্ঠায়" : "/ page"})`,
       105,
       footerY,
       { align: "center" }

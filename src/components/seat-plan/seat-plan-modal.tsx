@@ -9,7 +9,7 @@ import { useToast } from "@/components/ui/toast";
 import { useBranding, BRANDING_DEFAULTS } from "@/lib/storage/branding";
 import { useStudentPhotos } from "@/lib/storage/students";
 import { Student, Registration } from "@/lib/types";
-import { exportSeatPlanPdf, SeatPlanStudent } from "@/lib/pdf/seat-plan-pdf";
+import { exportSeatPlanPdf, SeatPlanStudent, type SeatPlanDensity } from "@/lib/pdf/seat-plan-pdf";
 
 interface SeatPlanModalProps {
   open: boolean;
@@ -32,12 +32,14 @@ function genderText(g: string | undefined, isBn: boolean): string {
   return g;
 }
 
-function SeatPreviewPhoto({ src, alt }: { src?: string; alt: string }) {
+function SeatPreviewPhoto({ src, alt, compact = false }: { src?: string; alt: string; compact?: boolean }) {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     setFailed(false);
   }, [src]);
+
+  const sizeCls = compact ? "w-10 h-[48px]" : "w-12 h-[58px]";
 
   if (src && !failed) {
     return (
@@ -46,15 +48,15 @@ function SeatPreviewPhoto({ src, alt }: { src?: string; alt: string }) {
         src={src}
         alt={alt}
         onError={() => setFailed(true)}
-        className="w-12 h-[58px] rounded border border-zinc-200 dark:border-zinc-700 object-cover bg-white shrink-0"
+        className={`${sizeCls} rounded border border-zinc-200 dark:border-zinc-700 object-cover bg-white shrink-0`}
       />
     );
   }
 
   return (
-    <div className="w-12 h-[58px] rounded border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800 flex flex-col items-center justify-center shrink-0">
-      <Users className="h-4 w-4 text-zinc-400 mb-0.5" />
-      <span className="text-[7px] text-zinc-400 uppercase font-mono">PHOTO</span>
+    <div className={`${sizeCls} rounded border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800 flex flex-col items-center justify-center shrink-0`}>
+      <Users className="h-3.5 w-3.5 text-zinc-400 mb-0.5" />
+      <span className="text-[6.5px] text-zinc-400 uppercase font-mono">PHOTO</span>
     </div>
   );
 }
@@ -81,6 +83,7 @@ export function SeatPlanModal({
 
   const [selectedGender, setSelectedGender] = useState<string>(initialGender);
   const [selectedInstitution, setSelectedInstitution] = useState<string>(initialInstitution);
+  const [density, setDensity] = useState<SeatPlanDensity>("compact-40");
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [previewPage, setPreviewPage] = useState<number>(1);
 
@@ -205,16 +208,22 @@ export function SeatPlanModal({
     return rolls.length ? `${rolls[0]} – ${rolls[rolls.length - 1]}` : null;
   }, [eligibleStudents]);
 
-  const CARDS_PER_PAGE = 21; // 3 columns x 7 rows
+  const DENSITY_META: Record<SeatPlanDensity, { cols: number; rows: number; perPage: number }> = {
+    "compact-40": { cols: 4, rows: 10, perPage: 40 },
+    "compact-36": { cols: 4, rows: 9, perPage: 36 },
+    "standard-21": { cols: 3, rows: 7, perPage: 21 },
+  };
+  const activeDensity = DENSITY_META[density];
+  const CARDS_PER_PAGE = activeDensity.perPage;
   const pageCount = Math.max(1, Math.ceil(eligibleStudents.length / CARDS_PER_PAGE));
 
-  const PREVIEW_SIZE = 6; // 3 columns x 2 rows in modal preview
+  const PREVIEW_SIZE = activeDensity.cols === 4 ? 8 : 6;
   const previewTotalPages = Math.max(1, Math.ceil(eligibleStudents.length / PREVIEW_SIZE));
   const safePreviewPage = Math.min(Math.max(1, previewPage), previewTotalPages);
   const previewCards = useMemo(() => {
     const start = (safePreviewPage - 1) * PREVIEW_SIZE;
     return eligibleStudents.slice(start, start + PREVIEW_SIZE);
-  }, [eligibleStudents, safePreviewPage]);
+  }, [eligibleStudents, safePreviewPage, PREVIEW_SIZE]);
 
   const handleDownload = async () => {
     if (eligibleStudents.length === 0) {
@@ -261,6 +270,7 @@ export function SeatPlanModal({
         sessionName,
         genderFilter: selectedGender,
         institutionFilter: selectedInstitution ? institutionMap.get(selectedInstitution) : undefined,
+        density,
         companyName: resolvedCompany,
         companySubtitle: resolvedSubtitle,
         logo: brand.brandLogo || undefined,
@@ -425,14 +435,62 @@ export function SeatPlanModal({
             </div>
           </div>
 
-          {/* 2. Format & Layout Highlights */}
+          {/* 3. Card Size / Students Per Page */}
+          <div>
+            <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${mutedText}`}>
+              {isBn ? "৩. প্রতি পৃষ্ঠায় কার্ডের সংখ্যা (কার্ড সাইজ)" : "3. Card Size (Students per A4 Page)"}
+            </label>
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                {
+                  id: "compact-40" as SeatPlanDensity,
+                  title: isBn ? "৪০ জন / পৃষ্ঠা" : "40 / page",
+                  sub: isBn ? "ছোট কার্ড (৪×১০)" : "Small (4×10)",
+                },
+                {
+                  id: "compact-36" as SeatPlanDensity,
+                  title: isBn ? "৩৬ জন / পৃষ্ঠা" : "36 / page",
+                  sub: isBn ? "মাঝারি-ছোট (৪×৯)" : "Compact (4×9)",
+                },
+                {
+                  id: "standard-21" as SeatPlanDensity,
+                  title: isBn ? "২১ জন / পৃষ্ঠা" : "21 / page",
+                  sub: isBn ? "বড় কার্ড (৩×৭)" : "Standard (3×7)",
+                },
+              ].map((opt) => {
+                const active = density === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setDensity(opt.id);
+                      setPreviewPage(1);
+                    }}
+                    className={`flex flex-col items-start px-3 py-2 rounded-md border text-left transition-all ${
+                      active
+                        ? "border-brand-accent bg-brand-accent-soft text-brand-accent shadow-sm"
+                        : `${borderCls} ${isDark ? "hover:bg-white/[0.04]" : "hover:bg-zinc-50"}`
+                    }`}
+                  >
+                    <span className="text-xs font-semibold">{opt.title}</span>
+                    <span className={`text-[10px] mt-0.5 ${active ? "text-brand-accent" : mutedText}`}>
+                      {opt.sub}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 4. Format & Layout Highlights */}
           <div className={`p-4 rounded-md border ${borderCls} ${subtleCls} space-y-2.5`}>
             <div className="flex items-center justify-between">
               <span className={`text-xs font-medium ${mutedText}`}>
                 {isBn ? "লেআউট স্পেসিফিকেশন" : "Layout Specification"}
               </span>
               <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded bg-brand-accent-soft text-brand-accent">
-                A4 Portrait · 3 Cols × 7 Rows
+                A4 Portrait · {activeDensity.cols} Cols × {activeDensity.rows} Rows
               </span>
             </div>
 
@@ -469,8 +527,8 @@ export function SeatPlanModal({
               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
               <span>
                 {isBn
-                  ? "প্রতি পৃষ্ঠায় ন্যূনতম ২০ জন (৩ কলামে ২১ জন) শিক্ষার্থীর আসন কার্ড থাকবে"
-                  : "Covers minimum 20 students (exactly 21 in 3 columns) per A4 page"}
+                  ? `প্রতি A4 পৃষ্ঠায় ${activeDensity.perPage} জন (${activeDensity.cols} কলাম × ${activeDensity.rows} সারি) শিক্ষার্থীর আসন কার্ড থাকবে`
+                  : `Fits ${activeDensity.perPage} students (${activeDensity.cols} columns × ${activeDensity.rows} rows) per A4 page`}
               </span>
             </div>
           </div>
@@ -547,7 +605,7 @@ export function SeatPlanModal({
             </div>
 
             {previewCards.length > 0 ? (
-              <div className={`p-3 rounded-md border ${borderCls} ${subtleCls} grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5`}>
+              <div className={`p-2.5 rounded-md border ${borderCls} ${subtleCls} grid gap-2 ${activeDensity.cols === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-1 sm:grid-cols-3"}`}>
                 {previewCards.map((s) => {
                   const reg = firstReg.get(s.id);
                   const nameBn = [s.firstNameBn, s.lastNameBn].filter(Boolean).join(" ");
@@ -561,7 +619,7 @@ export function SeatPlanModal({
                       key={s.id}
                       className="rounded border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 overflow-hidden shadow-sm"
                     >
-                      <div className="px-2 py-1 bg-zinc-50 dark:bg-zinc-800/80 border-b border-zinc-200 dark:border-zinc-700 flex items-center justify-between text-[9px]">
+                      <div className="px-1.5 py-0.5 bg-zinc-50 dark:bg-zinc-800/80 border-b border-zinc-200 dark:border-zinc-700 flex items-center justify-between text-[8px]">
                         <span className="font-bold text-zinc-700 dark:text-zinc-300 truncate">
                           {isBn ? `শ্রেণী: ${s.class || className}` : `Class: ${s.class || className}`}
                         </span>
@@ -569,31 +627,31 @@ export function SeatPlanModal({
                           {genderText(s.gender, isBn)}
                         </span>
                       </div>
-                      <div className="p-2 flex items-start gap-2">
+                      <div className="p-1.5 flex items-start gap-1.5">
                         <div className="flex flex-col items-center shrink-0">
-                          <SeatPreviewPhoto src={photoSrc} alt={resolvedName} />
+                          <SeatPreviewPhoto src={photoSrc} alt={resolvedName} compact={activeDensity.cols === 4} />
                           {s.studentId && (
-                            <span className="text-[7px] font-mono text-zinc-400 mt-0.5 truncate max-w-[48px]">
+                            <span className="text-[6.5px] font-mono text-zinc-400 mt-0.5 truncate max-w-[40px]">
                               {s.studentId}
                             </span>
                           )}
                         </div>
                         <div className="flex-1 min-w-0 space-y-0.5">
                           <div className="flex items-baseline gap-1">
-                            <span className="text-[9px] font-semibold text-zinc-500 dark:text-zinc-400">
+                            <span className="text-[8px] font-semibold text-zinc-500 dark:text-zinc-400">
                               {isBn ? "রোল:" : "ROLL:"}
                             </span>
-                            <span className="text-xs font-mono font-bold text-zinc-900 dark:text-white">
+                            <span className="text-[11px] font-mono font-bold text-zinc-900 dark:text-white">
                               {s.examRoll}
                             </span>
                           </div>
-                          <p className="text-[9px] font-mono text-zinc-600 dark:text-zinc-400 truncate">
+                          <p className="text-[8px] font-mono text-zinc-600 dark:text-zinc-400 truncate">
                             {isBn ? "রেজি:" : "Reg:"} {reg?.registrationNumber || "-"}
                           </p>
-                          <p className="text-[10px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                          <p className="text-[9px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
                             {resolvedName}
                           </p>
-                          <p className="text-[9px] text-zinc-500 dark:text-zinc-400 line-clamp-2 leading-tight">
+                          <p className="text-[8px] text-zinc-500 dark:text-zinc-400 line-clamp-2 leading-tight">
                             {instLabel}
                           </p>
                         </div>

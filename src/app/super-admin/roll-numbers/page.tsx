@@ -295,7 +295,7 @@ export default function RollNumbersPage() {
     return filtered.slice(start, start + pageSize);
   }, [filtered, safePage, pageSize]);
 
-  const SEAT_PLAN_PAGE_SIZE = 21; // 3 columns x 7 rows (matches A4 Seat Plan PDF)
+  const SEAT_PLAN_PAGE_SIZE = 40; // 4 columns x 10 rows (matches compact A4 Seat Plan PDF)
   const seatPlanStudents = useMemo(
     () => filtered.filter((s) => Boolean(s.examRoll && s.examRoll.trim())),
     [filtered]
@@ -699,7 +699,7 @@ export default function RollNumbersPage() {
               </div>
             ) : viewMode === 'seat-plan' ? (
               <>
-                <div className="p-5 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+                <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
                   {seatPageStudents.map((s) => {
                     const reg = firstReg.get(s.id);
                     const nameBn = [s.firstNameBn, s.lastNameBn].filter(Boolean).join(" ");
@@ -713,12 +713,12 @@ export default function RollNumbersPage() {
                       <div
                         key={s.id}
                         className={cn(
-                          "rounded-md border overflow-hidden transition-shadow",
+                          "rounded border overflow-hidden transition-shadow",
                           isDark ? "border-white/[0.08] bg-white/[0.02]" : "border-zinc-200 bg-white shadow-sm"
                         )}
                       >
                         <div className={cn(
-                          "px-3 py-1.5 border-b flex items-center justify-between text-[10px]",
+                          "px-2.5 py-1 border-b flex items-center justify-between text-[9px]",
                           isDark ? "border-white/[0.06] bg-white/[0.03]" : "border-zinc-100 bg-zinc-50"
                         )}>
                           <span className={`font-semibold ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>
@@ -726,38 +726,38 @@ export default function RollNumbersPage() {
                           </span>
                           <span className={subtext}>{genderLabel(s.gender, isBn)}</span>
                         </div>
-                        <div className="p-3 flex items-start gap-3">
+                        <div className="p-2.5 flex items-start gap-2.5">
                           <div className="flex flex-col items-center shrink-0">
                             <StudentPhotoThumb
                               src={photoUrl}
                               alt={displayName}
                               fallbackText={initials}
-                              sizeClass="w-[54px] h-[66px]"
+                              sizeClass="w-[44px] h-[54px]"
                               isDark={isDark}
                               placeholderLabel="PHOTO"
                             />
                             {s.studentId && (
-                              <span className={`text-[9px] font-mono mt-1 ${subtext}`}>
+                              <span className={`text-[8px] font-mono mt-0.5 ${subtext}`}>
                                 {s.studentId}
                               </span>
                             )}
                           </div>
-                          <div className="flex-1 min-w-0 space-y-1">
-                            <div className="flex items-baseline gap-1.5">
-                              <span className={`text-[10px] font-semibold uppercase ${subtext}`}>
+                          <div className="flex-1 min-w-0 space-y-0.5">
+                            <div className="flex items-baseline gap-1">
+                              <span className={`text-[9px] font-semibold uppercase ${subtext}`}>
                                 {isBn ? 'রোল:' : 'ROLL:'}
                               </span>
-                              <span className={`text-base font-mono font-bold leading-none ${isDark ? "text-white" : "text-zinc-900"}`}>
+                              <span className={`text-sm font-mono font-bold leading-none ${isDark ? "text-white" : "text-zinc-900"}`}>
                                 {s.examRoll}
                               </span>
                             </div>
-                            <p className={`text-[11px] font-mono ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
+                            <p className={`text-[10px] font-mono ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
                               {isBn ? 'রেজি:' : 'Reg:'} {reg?.registrationNumber || '-'}
                             </p>
-                            <p className={`text-xs font-semibold truncate ${isDark ? "text-zinc-100" : "text-zinc-900"}`}>
+                            <p className={`text-[11px] font-semibold truncate ${isDark ? "text-zinc-100" : "text-zinc-900"}`}>
                               {displayName}
                             </p>
-                            <p className={`text-[11px] line-clamp-2 leading-snug ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
+                            <p className={`text-[10px] line-clamp-2 leading-snug ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
                               {instLabel}
                             </p>
                           </div>
@@ -769,8 +769,8 @@ export default function RollNumbersPage() {
                 <div className={`px-5 py-3 border-t flex flex-col sm:flex-row items-center justify-between gap-4 ${isDark ? "border-white/[0.06]" : "border-zinc-100"}`}>
                   <span className={`text-xs ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>
                     {isBn
-                      ? `${(safeSeatPage - 1) * SEAT_PLAN_PAGE_SIZE + 1}–${Math.min(safeSeatPage * SEAT_PLAN_PAGE_SIZE, seatPlanStudents.length)} / ${seatPlanStudents.length} শিক্ষার্থী (প্রতি পৃষ্ঠায় ২১টি কার্ড)`
-                      : `Showing ${(safeSeatPage - 1) * SEAT_PLAN_PAGE_SIZE + 1}–${Math.min(safeSeatPage * SEAT_PLAN_PAGE_SIZE, seatPlanStudents.length)} of ${seatPlanStudents.length} students (21 cards / page)`}
+                      ? `${(safeSeatPage - 1) * SEAT_PLAN_PAGE_SIZE + 1}–${Math.min(safeSeatPage * SEAT_PLAN_PAGE_SIZE, seatPlanStudents.length)} / ${seatPlanStudents.length} শিক্ষার্থী (প্রতি পৃষ্ঠায় ৪০টি কার্ড)`
+                      : `Showing ${(safeSeatPage - 1) * SEAT_PLAN_PAGE_SIZE + 1}–${Math.min(safeSeatPage * SEAT_PLAN_PAGE_SIZE, seatPlanStudents.length)} of ${seatPlanStudents.length} students (40 cards / page)`}
                   </span>
                   <Pagination currentPage={safeSeatPage} totalPages={seatTotalPages} onPageChange={setSeatPage} className="py-0" />
                 </div>
